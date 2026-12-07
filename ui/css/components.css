@@ -1,0 +1,200 @@
+/* Ortak bileşenler. Renk, boşluk ve radius değerleri tokens.css'ten gelir. */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  font-family: var(--font);
+  font-size: var(--fs-base);
+  color: var(--text);
+  background: transparent; /* Mica pencere arka planı görünsün */
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- Ambient arka plan ---------- */
+.ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.ambient::before, .ambient::after {
+  content: ""; position: absolute; width: 85vmax; height: 85vmax; border-radius: 50%;
+  filter: blur(100px); opacity: var(--glow);
+}
+.ambient::before { top: -30vmax; left: -20vmax; background: rgb(var(--ambient-a)); }
+.ambient::after  { bottom: -35vmax; right: -25vmax; background: rgb(var(--ambient-b)); }
+.ambient > .scrim { position: absolute; inset: 0; background: var(--scrim); }
+
+/* ---------- Simge (Lucide, maske ile renklenir) ---------- */
+.icon {
+  display: inline-block; width: 20px; height: 20px; flex: none;
+  background: currentColor;
+  -webkit-mask: var(--src) center / contain no-repeat;
+          mask: var(--src) center / contain no-repeat;
+}
+.icon.sm { width: 16px; height: 16px; }
+.icon.lg { width: 24px; height: 24px; }
+.icon.fill { /* dolu çalma/duraklatma simgeleri */
+  -webkit-mask-image: none; mask-image: none;
+}
+
+/* ---------- GlassPanel ---------- */
+.glass {
+  background: var(--glass-1);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-2);
+  border-radius: var(--r-lg);
+}
+.glass.raised { background: var(--glass-raised); box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-3); }
+
+/* ---------- Button ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  height: 32px; padding: 0 var(--sp-4); border-radius: var(--r-pill);
+  font-size: var(--fs-base); font-weight: 550;
+  background: var(--glass-hover); border: 1px solid var(--glass-border);
+  transition: background var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+}
+.btn:hover { background: var(--glass-active); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--text); color: var(--accent-fg); border-color: transparent; }
+.btn.primary:hover { background: var(--text); filter: brightness(.92); }
+
+/* ---------- IconButton ---------- */
+.ibtn {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-pill);
+  color: var(--text-2);
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+}
+.ibtn:hover { background: var(--glass-hover); color: var(--text); }
+.ibtn:active { transform: scale(.92); }
+.ibtn.on { color: var(--text); }
+.ibtn.on::after { content: ""; position: absolute; }
+.ibtn.sm { width: 28px; height: 28px; }
+.ibtn.play { width: 44px; height: 44px; background: var(--text); color: var(--accent-fg); box-shadow: var(--shadow-1); }
+.ibtn.play:hover { background: var(--text); color: var(--accent-fg); transform: scale(1.06); }
+.ibtn.play:active { transform: scale(.96); }
+.ibtn.xl { width: 72px; height: 72px; }
+.ibtn.xl .icon { width: 32px; height: 32px; }
+
+/* ---------- Slider ---------- */
+.slider { position: relative; display: flex; align-items: center; height: 20px; cursor: default; touch-action: none; }
+.slider .rail { position: relative; width: 100%; height: 4px; border-radius: var(--r-pill); background: var(--track-bg); transition: height var(--t-fast) var(--ease-out); }
+.slider .fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--v, 0) * 100%); border-radius: inherit; background: var(--text-2); transition: background var(--t-fast); }
+.slider .thumb {
+  position: absolute; top: 50%; left: calc(var(--v, 0) * 100%); width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: 50%; background: var(--text); box-shadow: var(--shadow-1);
+  transform: scale(0); transition: transform var(--t-fast) var(--ease-out);
+}
+/* İlerleme çubuğu: yarım saniyelik güncellemeler arasında doğrusal akar, adım adım zıplamaz */
+.slider.smooth:not(.drag):not(.snap) .fill { transition: width .5s linear, background var(--t-fast); }
+.slider.smooth:not(.drag):not(.snap) .thumb { transition: left .5s linear, transform var(--t-fast) var(--ease-out); }
+/* Ses çubuğu: sessize alma / tekerlek / klavye ile yumuşak kayar, sürüklerken parmağı anında izler */
+.slider.ease:not(.drag) .fill { transition: width .18s var(--ease-out), background var(--t-fast); }
+.slider.ease:not(.drag) .thumb { transition: left .18s var(--ease-out), transform var(--t-fast) var(--ease-out); }
+/* Sürüklerken değer baloncuğu */
+.slider.tip::after {
+  content: attr(data-val); position: absolute; bottom: calc(100% + 2px); left: calc(var(--v, 0) * 100%);
+  transform: translateX(-50%); padding: 3px 9px; border-radius: var(--r-pill);
+  font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.4;
+  /* Saydam cam balon: arkadaki renkler hafifçe görünür */
+  background: var(--glass-active); color: var(--text); border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px) saturate(1.6); -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-1);
+  pointer-events: none; opacity: 0; transition: opacity var(--t-fast) var(--ease-out);
+}
+.slider.tip.drag::after { opacity: 1; }
+.slider:hover .rail, .slider.drag .rail { height: 6px; }
+.slider:hover .fill, .slider.drag .fill { background: var(--text); }
+.slider:hover .thumb, .slider.drag .thumb, .slider:focus-visible .thumb { transform: scale(1); }
+
+/* ---------- SearchField ---------- */
+.search {
+  display: flex; align-items: center; gap: var(--sp-2); height: 36px; padding: 0 var(--sp-3);
+  border-radius: var(--r-pill); background: var(--glass-hover); border: 1px solid var(--glass-border);
+  color: var(--text-2);
+  transition: background var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+}
+.search:focus-within { background: var(--glass-active); border-color: var(--glass-edge); color: var(--text); }
+.search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: var(--fs-md); user-select: text; }
+.search input::placeholder { color: var(--text-3); }
+
+/* ---------- Cover (kapak) ---------- */
+.cover { position: relative; aspect-ratio: 1; border-radius: var(--r-md); overflow: hidden; background: var(--glass-2); box-shadow: var(--shadow-2); }
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity var(--t-slow) var(--ease-out); }
+.cover img.loaded { opacity: 1; }
+.cover.round { border-radius: 50%; }
+.cover.empty-cover { display: grid; place-items: center; color: var(--text-3); }
+/* Beğenilen Şarkılar: kapak görseli yok, renkli bir karo */
+/* Beğenilen Şarkılar: arka plan saydam, yalnızca renk geçişli kalp simgesi */
+.cover.liked-cover { display: grid; place-items: center; background: transparent; box-shadow: none; }
+.cover.liked-cover .icon { width: 64%; height: 64%; background: var(--text); }
+
+/* ---------- AlbumCard ---------- */
+.card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-lg); text-align: left;
+  transition: background var(--t-base) var(--ease-out), transform var(--t-base) var(--ease-out); }
+.card:hover { background: var(--glass-hover); transform: translateY(-2px); }
+.card:active { transform: translateY(0) scale(.99); }
+.card .cover { width: 100%; transition: box-shadow var(--t-base) var(--ease-out); }
+.card:hover .cover { box-shadow: var(--shadow-3); }
+.card .title { font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .sub { margin-top: 2px; font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- TrackRow ---------- */
+.row { display: grid; grid-template-columns: 32px 40px 1fr 1fr 28px 48px; align-items: center; gap: var(--sp-3);
+  height: 56px; padding: 0 var(--sp-3); border-radius: var(--r-md); width: 100%; text-align: left;
+  transition: background var(--t-fast) var(--ease-out); }
+.row:hover { background: var(--glass-hover); }
+.row .idx { text-align: center; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.row .cover { width: 40px; border-radius: var(--r-sm); box-shadow: none; }
+.row .name { font-size: var(--fs-md); font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .artist, .row .album { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row { cursor: default; }
+.artist-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.row .dur { color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.row.playing .name { color: var(--text); }
+.row.playing .idx { color: var(--text); }
+.row .q { opacity: 0; transition: opacity var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out); }
+.row:hover .q, .row:focus-within .q { opacity: 1; }
+
+/* ---------- Genel yardımcılar ---------- */
+.hidden { display: none !important; }
+.cover.empty-cover .initials { font-size: 2.4em; font-weight: 700; letter-spacing: -0.02em; color: var(--text-2); }
+.card.round { text-align: center; }
+.card.round .cover { border-radius: 50%; }
+
+/* ---------- Açma/kapama anahtarı ---------- */
+.toggle { position: relative; flex: none; width: 44px; height: 26px; border-radius: var(--r-pill); background: var(--track-bg);
+  border: 1px solid var(--glass-border); transition: background var(--t-base) var(--ease-out); }
+.toggle .knob { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2);
+  box-shadow: var(--shadow-1); transition: transform var(--t-base) var(--ease-out), background var(--t-base) var(--ease-out); }
+.toggle.on { background: var(--text); }
+.toggle.on .knob { transform: translateX(18px); background: var(--accent-fg); }
+
+/* ---------- Segmentli seçici ---------- */
+.segmented { display: inline-flex; padding: 2px; border-radius: var(--r-pill); background: var(--glass-hover); border: 1px solid var(--glass-border); }
+.seg { height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-base); font-weight: 550; color: var(--text-2); white-space: nowrap;
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
+.seg:hover { color: var(--text); }
+.seg.on { background: var(--text); color: var(--accent-fg); }
+
+/* ---------- Etiket ---------- */
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-3); border-radius: var(--r-pill);
+  background: var(--glass-hover); border: 1px solid var(--glass-border); font-size: var(--fs-sm); font-weight: 550; color: var(--text-2); text-transform: capitalize; }
+
+.ibtn.play.busy { animation: busy 1s ease-in-out infinite; }
+@keyframes busy { 50% { opacity: .6; } }
+
+/* ---------- Nav öğesi ---------- */
+.nav { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: 36px; padding: 0 var(--sp-3);
+  border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-md); font-weight: 500;
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
+.nav:hover { background: var(--glass-hover); color: var(--text); }
+.nav.active { background: var(--glass-active); color: var(--text); }
+.nav span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Başlıklar ---------- */
+.h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.02em; }
+.h2 { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; }
+.eyebrow { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }

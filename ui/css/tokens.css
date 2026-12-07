@@ -1,0 +1,116 @@
+/* Rustify tasarım token'ları. Tüm bileşenler yalnızca bunları kullanır. */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Boşluk ölçeği */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Köşe yuvarlaklığı */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* Tipografi */
+  --font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+  --fs-3xl: 40px;
+
+  /* Hareket */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 150ms;
+  --t-base: 200ms;
+  --t-slow: 250ms;
+
+  /* Ambient (çalan şarkının kapağından gelir; JS günceller) */
+  --ambient-a: 120 130 160;
+  --ambient-b: 80 90 120;
+  --glow: .5; /* arka plan renk yoğunluğu (Ayarlar'dan değişir) */
+
+  /* Koyu tema (varsayılan) */
+  --text: rgb(255 255 255 / 0.94);
+  --text-2: rgb(255 255 255 / 0.62);
+  --text-3: rgb(255 255 255 / 0.40);
+  --accent: rgb(var(--ambient-a));
+  --accent-fg: #0b0b0d;
+
+  --glass-1: rgb(30 30 36 / 0.45);
+  --glass-2: rgb(44 44 52 / 0.55);
+  --glass-raised: rgb(38 38 46 / 0.94);
+  --fade-end: rgb(22 22 28 / 0.92);
+  --np-base: rgb(14 14 18 / 0.95);
+  --glass-hover: rgb(255 255 255 / 0.07);
+  --glass-active: rgb(255 255 255 / 0.12);
+  --glass-border: rgb(255 255 255 / 0.10);
+  --glass-edge: rgb(255 255 255 / 0.18); /* üst kenar parlaması */
+  --glass-blur: blur(28px) saturate(1.5);
+  --scrim: rgb(14 14 18 / 0.30);
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.20);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.28), 0 1px 2px rgb(0 0 0 / 0.2);
+  --shadow-3: 0 20px 48px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.24);
+
+  --track-bg: rgb(255 255 255 / 0.16);
+  --focus: rgb(255 255 255 / 0.55);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --text: rgb(0 0 0 / 0.88);
+  --text-2: rgb(0 0 0 / 0.58);
+  --text-3: rgb(0 0 0 / 0.38);
+  --accent-fg: #ffffff;
+
+  --glass-1: rgb(255 255 255 / 0.55);
+  --glass-2: rgb(255 255 255 / 0.70);
+  --glass-raised: rgb(255 255 255 / 0.94);
+  --fade-end: rgb(244 244 248 / 0.92);
+  --np-base: rgb(244 244 248 / 0.95);
+  --glass-hover: rgb(0 0 0 / 0.05);
+  --glass-active: rgb(0 0 0 / 0.09);
+  --glass-border: rgb(0 0 0 / 0.08);
+  --glass-edge: rgb(255 255 255 / 0.9);
+  --scrim: rgb(255 255 255 / 0.35);
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.10), 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-3: 0 20px 48px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.08);
+
+  --track-bg: rgb(0 0 0 / 0.12);
+  --focus: rgb(0 0 0 / 0.5);
+  color-scheme: light;
+}
+
+:root[data-glow="soft"] { --glow: .32; }
+:root[data-glow="vivid"] { --glow: .78; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; }
+}

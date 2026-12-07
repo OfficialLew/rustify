@@ -1,0 +1,16 @@
+[package]
+name = "rustify-auth"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Hafif, bloklayan HTTP istemcisi (reqwest/hyper/tokio zinciri yok)
+ureq = { version = "3", features = ["json"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+# Token'lar Windows Credential Manager'da
+keyring = { version = "3", features = ["windows-native"] }
