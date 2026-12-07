@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/OfficialLew/rustify/releases/latest"><img alt="İndir" src="https://img.shields.io/github/v/release/OfficialLew/rustify?label=indir&style=for-the-badge&color=e2632d"></a>
-  <a href="LICENSE"><img alt="MIT lisansı" src="https://img.shields.io/badge/lisans-MIT-3b4a8f?style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="MIT lisansı" src="https://img.shields.io/github/license/OfficialLew/rustify?label=lisans&style=for-the-badge&color=3b4a8f"></a>
   <img alt="Windows 10/11" src="https://img.shields.io/badge/windows-10%20%7C%2011-2b2d36?style=for-the-badge">
 </p>
 
