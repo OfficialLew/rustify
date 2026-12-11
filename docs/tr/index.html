@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rustify: Windows için hafif Spotify istemcisi (ücretsiz, açık kaynak)</title>
+<meta name="description" content="Rustify, Windows 10 ve 11 için ücretsiz, açık kaynaklı bir Spotify masaüstü istemcisidir. Yaklaşık 2 MB, anında açılır, senkron şarkı sözleri, Spotify Connect, beğenme ve çalma listesi düzenleme, imzalı otomatik güncelleme. Rust ve Tauri ile yazıldı.">
+<link rel="canonical" href="https://officiallew.github.io/rustify/tr/">
+<link rel="alternate" hreflang="en" href="https://officiallew.github.io/rustify/">
+<link rel="alternate" hreflang="tr" href="https://officiallew.github.io/rustify/tr/">
+<link rel="alternate" hreflang="x-default" href="https://officiallew.github.io/rustify/">
+<link rel="icon" type="image/png" href="../icon.png">
+<meta name="theme-color" content="#0b0b0f">
+
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:site_name" content="Rustify">
+<meta property="og:title" content="Rustify: Windows için hafif Spotify istemcisi">
+<meta property="og:description" content="Ücretsiz ve açık kaynak. Yaklaşık 2 MB, senkron şarkı sözleri, Spotify Connect, beğenme ve çalma listesi düzenleme, otomatik güncelleme.">
+<meta property="og:url" content="https://officiallew.github.io/rustify/tr/">
+<meta property="og:image" content="https://officiallew.github.io/rustify/banner.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rustify: Windows için hafif Spotify istemcisi">
+<meta name="twitter:description" content="Ücretsiz ve açık kaynak. Yaklaşık 2 MB, senkron şarkı sözleri, Spotify Connect, beğenme ve çalma listesi düzenleme, otomatik güncelleme.">
+<meta name="twitter:image" content="https://officiallew.github.io/rustify/banner.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Rustify",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "description": "Rust ve Tauri ile yazılmış, hafif ve açık kaynaklı bir Windows Spotify masaüstü istemcisi.",
+  "url": "https://officiallew.github.io/rustify/tr/",
+  "downloadUrl": "https://github.com/OfficialLew/rustify/releases/latest",
+  "image": "https://officiallew.github.io/rustify/banner.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "TRY" },
+  "inLanguage": ["tr", "en"]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "Rustify ücretsiz mi?", "acceptedAnswer": { "@type": "Answer", "text": "Evet. Rustify ücretsizdir ve MIT lisansıyla açık kaynaktır." } },
+    { "@type": "Question", "name": "Spotify Premium gerekli mi?", "acceptedAnswer": { "@type": "Answer", "text": "Rustify içinde müzik çalmak için Premium gerekir; bu, Spotify'ın tüm üçüncü taraf oynatıcılar için koyduğu bir kuraldır. Premium olmadan her şeye göz atabilirsin ve çal'a basınca şarkı resmi Spotify uygulamasında açılır." } },
+    { "@type": "Question", "name": "Windows neden SmartScreen uyarısı gösteriyor?", "acceptedAnswer": { "@type": "Answer", "text": "Kurulum dosyası henüz kod imzalı değil, çünkü sertifikalar ücretli. Ek bilgi, ardından Yine de çalıştır'a tıkla. Kaynak kod herkese açıktır ve her sürüm bu depodan GitHub Actions ile derlenir." } },
+    { "@type": "Question", "name": "Rustify, Spotify ile bağlantılı mı?", "acceptedAnswer": { "@type": "Answer", "text": "Hayır. Rustify bağımsız bir projedir; Spotify ile bağlantılı değildir, Spotify tarafından onaylanmamış veya desteklenmemiştir." } }
+  ]
+}
+</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <a class="brand" href="./"><img src="../icon.png" alt="" width="30" height="30">Rustify</a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="#ozellikler">Özellikler</a>
+      <a class="hide-sm" href="#kurulum">Kurulum</a>
+      <a class="hide-sm" href="#sss">SSS</a>
+      <a href="https://github.com/OfficialLew/rustify">GitHub</a>
+      <a class="lang" href="../" hreflang="en" lang="en">English</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <img class="icon" src="../icon.png" alt="Rustify logosu" width="96" height="96">
+      <h1>Spotify, ama hafif.</h1>
+      <p class="tagline">Rustify, Windows için ücretsiz ve açık kaynaklı bir Spotify istemcisi. Yaklaşık 2 MB, anında açılır ve çok şık görünür.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/OfficialLew/rustify/releases/latest">⬇ Windows için indir</a>
+        <a class="btn" href="https://github.com/OfficialLew/rustify">GitHub'da gör</a>
+      </div>
+      <p class="meta">Windows 10 ve 11 · yönetici izni gerekmez · MIT lisansı</p>
+      <div class="pills">
+        <span class="pill">Rust + Tauri</span>
+        <span class="pill">~2 MB kurulum</span>
+        <span class="pill">İzleme yok</span>
+        <span class="pill">Türkçe · English</span>
+      </div>
+      <div class="shot-hero">
+        <img src="../screenshot-nowplaying.png" alt="Albüm kapağından alınan renklerle Rustify Şimdi Çalıyor ekranı" width="1182" height="792">
+      </div>
+    </div>
+
+    <section id="ozellikler">
+      <h2>Kullandığın her şey var, gereksiz hiçbir şey yok</h2>
+      <p class="lead">Her gün kullandığın Spotify özelliklerinin etrafında hızlı, yerel bir uygulama.</p>
+      <div class="grid">
+        <div class="card"><h3>Küçük ve hızlı</h3><p>Kurulum dosyası yaklaşık 2 MB ve uygulama göz açıp kapayana kadar açılır. Bilgisayarında zaten bulunan Windows web görünümünü kullanır, ayrıca tarayıcı taşımaz.</p></div>
+        <div class="card"><h3>Senkron şarkı sözleri</h3><p>Sözler şarkıyla birlikte kayar. Şimdi Çalıyor ekranının renkleri albüm kapağından alınır.</p></div>
+        <div class="card"><h3>Spotify Connect</h3><p>Bu bilgisayarda çal ya da telefonunu, hoparlörünü veya televizyonunu aynı pencereden kontrol et.</p></div>
+        <div class="card"><h3>Beğenme ve çalma listeleri</h3><p>Şarkı ve albüm beğen, şarkıları listelere ekle; kendi listelerini oluştur, yeniden adlandır, sil. Herhangi bir şarkıya sağ tıkla.</p></div>
+        <div class="card"><h3>Hep güncel</h3><p>Ana sayfa, beğendiklerin ve listelerin sessizce yenilenir. Yerel "son çalınanlar" listesi şarkıları hemen gösterir.</p></div>
+        <div class="card"><h3>İmzalı otomatik güncelleme</h3><p>Yeni sürümler GitHub'dan gelir, şifreli olarak imzalıdır ve sen onaylayınca kurulur.</p></div>
+        <div class="card"><h3>Windows gibi hissettirir</h3><p>Medya tuşları ve medya paneli, tepsi simgesi, bildirimler, Windows ile başlama, koyu ve açık tema.</p></div>
+        <div class="card"><h3>Gizliliğe saygılı</h3><p>Girişi Spotify'ın kendi sayfasında yaparsın, anahtarların Windows Kimlik Bilgileri Yöneticisi'nde durur, analiz veya izleme yoktur.</p></div>
+      </div>
+    </section>
+
+    <section id="ekranlar">
+      <h2>Yakından bak</h2>
+      <p class="lead">Toplamları gösteren albüm sayfaları, tam diskografili sanatçı sayfaları ve her şey için sağ tık menüsü.</p>
+      <div class="shots">
+        <figure><img loading="lazy" src="../screenshot-artist.png" alt="Oynatıcı çubuğuyla sanatçı sayfası" width="1182" height="792"><figcaption>Sanatçı sayfası</figcaption></figure>
+        <figure><img loading="lazy" src="../screenshot-album.png" alt="Şarkı sayısı ve süresiyle albüm sayfası" width="1182" height="792"><figcaption>Şarkı sayısı ve süresiyle albüm</figcaption></figure>
+        <figure><img loading="lazy" src="../screenshot-menu.png" alt="Beğen, çalma listesine ekle ve sıraya ekle seçenekleriyle sağ tık menüsü" width="1182" height="792"><figcaption>Sağ tık menüsü</figcaption></figure>
+        <figure><img loading="lazy" src="../screenshot-discography.png" alt="Sanatçı diskografisi" width="1182" height="792"><figcaption>Diskografi</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="kurulum">
+      <h2>İki dakikada kurulum</h2>
+      <p class="lead">Spotify her uygulamadan Client ID denen bir uygulama anahtarı ister ve açık kaynaklı bir uygulama için ortak tek anahtara izin vermez. Bu yüzden kendi anahtarını ücretsiz oluşturursun. Rustify ilk açılışta seni adım adım yönlendirir.</p>
+      <ol class="steps">
+        <li><code>Rustify_x.y.z_x64-setup.exe</code> dosyasını <a href="https://github.com/OfficialLew/rustify/releases/latest">indir</a> ve çalıştır.</li>
+        <li><a href="https://developer.spotify.com/dashboard">Spotify geliştirici panosunu</a> aç ve bir uygulama oluştur (adı önemli değil).</li>
+        <li>Redirect URI olarak <code>http://127.0.0.1:8898/callback</code> ekle; <b>Web API</b> ve <b>Web Playback SDK</b> kutularını işaretle.</li>
+        <li>Client ID'yi Rustify'a yapıştır ve Spotify'ın sayfasında giriş yap. Bitti.</li>
+      </ol>
+      <p class="lead" style="margin-top:14px">Anahtarını en fazla 4 arkadaşınla paylaşma dahil ayrıntılı adımlar <a href="https://github.com/OfficialLew/rustify/blob/main/README.tr.md">README'de</a>.</p>
+    </section>
+
+    <section id="sss">
+      <h2>Sorular</h2>
+      <details><summary>Rustify ücretsiz mi?</summary><p>Evet. Ücretsiz ve MIT lisansıyla açık kaynaktır. Kodu okuyabilir, derleyebilir ve değiştirebilirsin.</p></details>
+      <details><summary>Spotify Premium gerekli mi?</summary><p>Rustify içinde müzik çalmak için Premium gerekir. Bu, Spotify'ın tüm üçüncü taraf oynatıcılar için koyduğu bir kuraldır. Premium olmadan her şeye göz atabilirsin; çal'a basınca şarkı resmi Spotify uygulamasında açılır.</p></details>
+      <details><summary>Windows neden SmartScreen uyarısı gösteriyor?</summary><p>Kurulum dosyası henüz kod imzalı değil, çünkü sertifikalar ücretli. <b>Ek bilgi → Yine de çalıştır</b>'a tıkla. Kaynak kod herkese açıktır ve her sürüm bu depodan GitHub Actions ile derlenir; çalıştırdığını doğrulayabilirsin.</p></details>
+      <details><summary>Veri topluyor mu?</summary><p>Analiz ya da izleme yok. Rustify yalnızca Spotify ile, şarkı sözleri için LRCLIB ile, sanatçı biyografileri için Wikipedia ile ve güncelleme kontrolü için GitHub ile konuşur (güncelleme kontrolünü Ayarlar'dan kapatabilirsin).</p></details>
+      <details><summary>Spotify ile bağlantılı mı?</summary><p>Hayır. Rustify bağımsız bir projedir; Spotify ile bağlantılı değildir, Spotify tarafından onaylanmamış veya desteklenmemiştir.</p></details>
+    </section>
+
+    <div class="cta">
+      <h2>Rustify'ı dene</h2>
+      <p class="lead" style="margin:0 auto 24px">Ücretsiz, küçük ve açık kaynak.</p>
+      <div class="actions"><a class="btn primary" href="https://github.com/OfficialLew/rustify/releases/latest">⬇ Windows için indir</a></div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="row">
+      <span>© 2026 Rustify contributors · <a href="https://github.com/OfficialLew/rustify/blob/main/LICENSE">MIT lisansı</a></span>
+      <span><a href="https://github.com/OfficialLew/rustify">GitHub</a> · <a href="https://github.com/OfficialLew/rustify/issues">Sorun bildir</a> · <a href="../">English</a></span>
+    </div>
+    <p>Rustify bağımsız, ticari olmayan, açık kaynaklı bir projedir. Spotify ile bağlantılı değildir, Spotify tarafından onaylanmamış veya desteklenmemiştir. Spotify, Spotify AB'nin ticari markasıdır.</p>
+  </footer>
+</div>
+</body>
+</html>
