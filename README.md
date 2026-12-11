@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.tr.md">Türkçe</a>
+  <b>English</b> · <a href="README.tr.md">Türkçe</a> · <a href="https://officiallew.github.io/rustify/">Website</a>
 </p>
 
 A lightweight, good-looking Spotify client for Windows 11, built with Rust and Tauri.

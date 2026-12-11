@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>Türkçe</b>
+  <a href="README.md">English</a> · <b>Türkçe</b> · <a href="https://officiallew.github.io/rustify/tr/">Web sitesi</a>
 </p>
 
 Windows 11 için Rust ve Tauri ile yazılmış, hafif ve şık bir Spotify istemcisi.
