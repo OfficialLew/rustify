@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rustify: a lightweight Spotify client for Windows (free, open source)</title>
+<meta name="description" content="Rustify is a free, open-source Spotify desktop client for Windows 10 and 11. About 2 MB, starts instantly, synced lyrics, Spotify Connect, likes and playlist editing, signed automatic updates. Built with Rust and Tauri.">
+<link rel="canonical" href="https://officiallew.github.io/rustify/">
+<link rel="alternate" hreflang="en" href="https://officiallew.github.io/rustify/">
+<link rel="alternate" hreflang="tr" href="https://officiallew.github.io/rustify/tr/">
+<link rel="alternate" hreflang="x-default" href="https://officiallew.github.io/rustify/">
+<link rel="icon" type="image/png" href="icon.png">
+<meta name="theme-color" content="#0b0b0f">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rustify">
+<meta property="og:title" content="Rustify: a lightweight Spotify client for Windows">
+<meta property="og:description" content="Free and open source. About 2 MB, synced lyrics, Spotify Connect, likes and playlist editing, automatic updates.">
+<meta property="og:url" content="https://officiallew.github.io/rustify/">
+<meta property="og:image" content="https://officiallew.github.io/rustify/banner.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rustify: a lightweight Spotify client for Windows">
+<meta name="twitter:description" content="Free and open source. About 2 MB, synced lyrics, Spotify Connect, likes and playlist editing, automatic updates.">
+<meta name="twitter:image" content="https://officiallew.github.io/rustify/banner.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Rustify",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "description": "A lightweight, open-source Spotify desktop client for Windows built with Rust and Tauri.",
+  "url": "https://officiallew.github.io/rustify/",
+  "downloadUrl": "https://github.com/OfficialLew/rustify/releases/latest",
+  "image": "https://officiallew.github.io/rustify/banner.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "inLanguage": ["en", "tr"]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "Is Rustify free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Rustify is free and open source under the MIT license." } },
+    { "@type": "Question", "name": "Do I need Spotify Premium?", "acceptedAnswer": { "@type": "Answer", "text": "Playing music inside Rustify needs Premium, which is a Spotify rule for every third-party player. Without Premium you can still browse everything, and pressing play opens the song in the official Spotify app." } },
+    { "@type": "Question", "name": "Why does Windows show a SmartScreen warning?", "acceptedAnswer": { "@type": "Answer", "text": "The installer is not code-signed yet because certificates are paid. Click More info, then Run anyway. The source code is public and every release is built by GitHub Actions from the repository." } },
+    { "@type": "Question", "name": "Is Rustify affiliated with Spotify?", "acceptedAnswer": { "@type": "Answer", "text": "No. Rustify is an independent project and is not affiliated with, endorsed by or sponsored by Spotify." } }
+  ]
+}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <a class="brand" href="./"><img src="icon.png" alt="" width="30" height="30">Rustify</a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#setup">Setup</a>
+      <a class="hide-sm" href="#faq">FAQ</a>
+      <a href="https://github.com/OfficialLew/rustify">GitHub</a>
+      <a class="lang" href="tr/" hreflang="tr" lang="tr">Türkçe</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <img class="icon" src="icon.png" alt="Rustify logo" width="96" height="96">
+      <h1>Spotify, but light.</h1>
+      <p class="tagline">Rustify is a free, open-source Spotify client for Windows. It is about 2 MB, opens instantly and looks great.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/OfficialLew/rustify/releases/latest">⬇ Download for Windows</a>
+        <a class="btn" href="https://github.com/OfficialLew/rustify">View on GitHub</a>
+      </div>
+      <p class="meta">Windows 10 and 11 · no administrator rights needed · MIT license</p>
+      <div class="pills">
+        <span class="pill">Rust + Tauri</span>
+        <span class="pill">~2 MB installer</span>
+        <span class="pill">No tracking</span>
+        <span class="pill">English · Türkçe</span>
+      </div>
+      <div class="shot-hero">
+        <img src="screenshot-nowplaying.png" alt="Rustify Now Playing screen with colors taken from the album cover" width="1182" height="792">
+      </div>
+    </div>
+
+    <section id="features">
+      <h2>Everything you use, nothing you don't</h2>
+      <p class="lead">A fast native shell around the Spotify features you actually reach for every day.</p>
+      <div class="grid">
+        <div class="card"><h3>Tiny and fast</h3><p>The installer is about 2 MB and the app starts in a blink. It uses the Windows web view that is already on your PC, so there is no bundled browser.</p></div>
+        <div class="card"><h3>Synced lyrics</h3><p>Lines scroll with the song on the Now Playing screen, whose colors come from the album cover.</p></div>
+        <div class="card"><h3>Spotify Connect</h3><p>Play on this computer, or control your phone, speaker or TV from the same window.</p></div>
+        <div class="card"><h3>Likes and playlists</h3><p>Like songs and albums, add songs to playlists, create, rename and delete your own playlists. Right-click any song.</p></div>
+        <div class="card"><h3>Always up to date</h3><p>Home, liked songs and playlists refresh quietly. A local recently-played list shows songs right away.</p></div>
+        <div class="card"><h3>Signed auto-updates</h3><p>New versions come from GitHub releases, are cryptographically signed, and install only after you confirm.</p></div>
+        <div class="card"><h3>Feels like Windows</h3><p>Media keys and the media overlay, tray icon, notifications, start with Windows, dark and light themes.</p></div>
+        <div class="card"><h3>Private by design</h3><p>You sign in on Spotify's own page, tokens live in Windows Credential Manager, and there is no analytics or tracking.</p></div>
+      </div>
+    </section>
+
+    <section id="screens">
+      <h2>A closer look</h2>
+      <p class="lead">Album pages with totals, artist pages with full discographies, and a right-click menu for everything.</p>
+      <div class="shots">
+        <figure><img loading="lazy" src="screenshot-artist.png" alt="Artist page with the player bar" width="1182" height="792"><figcaption>Artist page</figcaption></figure>
+        <figure><img loading="lazy" src="screenshot-album.png" alt="Album page with song count and length" width="1182" height="792"><figcaption>Album with song count and length</figcaption></figure>
+        <figure><img loading="lazy" src="screenshot-menu.png" alt="Right-click menu with like, add to playlist and queue" width="1182" height="792"><figcaption>Right-click menu</figcaption></figure>
+        <figure><img loading="lazy" src="screenshot-discography.png" alt="Artist discography grid" width="1182" height="792"><figcaption>Discography</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2>Set up in two minutes</h2>
+      <p class="lead">Spotify requires every app to use an app key called a Client ID, and it does not allow one shared key for an open-source app. So you create your own, for free. Rustify walks you through it on first start.</p>
+      <ol class="steps">
+        <li><a href="https://github.com/OfficialLew/rustify/releases/latest">Download</a> <code>Rustify_x.y.z_x64-setup.exe</code> and run it.</li>
+        <li>Open the <a href="https://developer.spotify.com/dashboard">Spotify developer dashboard</a> and create an app (any name).</li>
+        <li>Add <code>http://127.0.0.1:8898/callback</code> as the Redirect URI and tick <b>Web API</b> and <b>Web Playback SDK</b>.</li>
+        <li>Paste the Client ID into Rustify and sign in on Spotify's page. Done.</li>
+      </ol>
+      <p class="lead" style="margin-top:14px">Detailed steps, including sharing your key with up to 4 friends, are in the <a href="https://github.com/OfficialLew/rustify#first-start-the-client-id">README</a>.</p>
+    </section>
+
+    <section id="faq">
+      <h2>Questions</h2>
+      <details><summary>Is Rustify free?</summary><p>Yes. It is free and open source under the MIT license. You can read, build and change the code.</p></details>
+      <details><summary>Do I need Spotify Premium?</summary><p>Playing music inside Rustify needs Premium. That is a Spotify rule for every third-party player. Without Premium you can still browse everything, and pressing play opens the song in the official Spotify app.</p></details>
+      <details><summary>Why does Windows show a SmartScreen warning?</summary><p>The installer is not code-signed yet because certificates are paid. Click <b>More info → Run anyway</b>. The source code is public and every release is built by GitHub Actions from the repository, so you can verify what you run.</p></details>
+      <details><summary>Does it collect any data?</summary><p>No analytics or tracking. Rustify talks only to Spotify, to LRCLIB for lyrics, to Wikipedia for artist bios, and to GitHub to check for updates (you can turn that off in Settings).</p></details>
+      <details><summary>Is it affiliated with Spotify?</summary><p>No. Rustify is an independent project and is not affiliated with, endorsed by or sponsored by Spotify.</p></details>
+    </section>
+
+    <div class="cta">
+      <h2>Try Rustify</h2>
+      <p class="lead" style="margin:0 auto 24px">Free, small and open source.</p>
+      <div class="actions"><a class="btn primary" href="https://github.com/OfficialLew/rustify/releases/latest">⬇ Download for Windows</a></div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="row">
+      <span>© 2026 Rustify contributors · <a href="https://github.com/OfficialLew/rustify/blob/main/LICENSE">MIT license</a></span>
+      <span><a href="https://github.com/OfficialLew/rustify">GitHub</a> · <a href="https://github.com/OfficialLew/rustify/issues">Report an issue</a> · <a href="tr/">Türkçe</a></span>
+    </div>
+    <p>Rustify is an independent, non-commercial open-source project. It is not affiliated with, endorsed by or sponsored by Spotify. Spotify is a trademark of Spotify AB.</p>
+  </footer>
+</div>
+</body>
+</html>
