@@ -201,3 +201,8 @@ details[open] p { animation: faq-in .35s ease; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .js .reveal { opacity: 1; transform: none; }
 }
+/* keep text readable over the aurora */
+.tagline, .meta, .lead, .hero .pill { text-shadow: 0 1px 16px rgba(11, 11, 15, .9), 0 0 4px rgba(11, 11, 15, .7); }
+.tagline { color: #c4c4d1; }
+h2 { text-shadow: 0 2px 24px rgba(11, 11, 15, .8); }
+h1 { filter: drop-shadow(0 2px 16px rgba(11, 11, 15, .75)); }
