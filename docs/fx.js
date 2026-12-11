@@ -10,13 +10,15 @@
   if (canvas && canvas.getContext) {
     var ctx = canvas.getContext("2d");
     var w = 0, h = 0, dpr = 1;
+    // y: vertical position (share of the screen), amp: height of the waves,
+    // f: how tight the waves are, s: speed, e: how often the line swells
     var lines = [
-      { y: 0.22, amp: 46, f: 0.0042, s: 0.00042, p: 0.0, e: 0.0011, a: 0.20, lw: 1.6 },
-      { y: 0.34, amp: 70, f: 0.0031, s: -0.00031, p: 1.7, e: 0.0008, a: 0.15, lw: 1.3 },
-      { y: 0.46, amp: 38, f: 0.0058, s: 0.00055, p: 3.1, e: 0.0014, a: 0.22, lw: 1.8 },
-      { y: 0.58, amp: 84, f: 0.0024, s: -0.00026, p: 4.6, e: 0.0007, a: 0.12, lw: 1.2 },
-      { y: 0.70, amp: 52, f: 0.0037, s: 0.00036, p: 2.2, e: 0.0010, a: 0.17, lw: 1.5 },
-      { y: 0.82, amp: 34, f: 0.0066, s: -0.00048, p: 5.4, e: 0.0013, a: 0.13, lw: 1.2 }
+      { y: 0.20, amp: 70,  f: 0.0042, s: 0.00042,  p: 0.0, e: 0.0016, a: 0.26, lw: 1.6 },
+      { y: 0.34, amp: 100, f: 0.0031, s: -0.00031, p: 1.7, e: 0.0012, a: 0.20, lw: 1.4 },
+      { y: 0.47, amp: 64,  f: 0.0058, s: 0.00055,  p: 3.1, e: 0.0019, a: 0.28, lw: 1.8 },
+      { y: 0.60, amp: 116, f: 0.0024, s: -0.00026, p: 4.6, e: 0.0010, a: 0.17, lw: 1.3 },
+      { y: 0.72, amp: 78,  f: 0.0037, s: 0.00036,  p: 2.2, e: 0.0015, a: 0.23, lw: 1.5 },
+      { y: 0.84, amp: 58,  f: 0.0066, s: -0.00048, p: 5.4, e: 0.0018, a: 0.19, lw: 1.3 }
     ];
 
     var resize = function () {
@@ -44,10 +46,14 @@
         ctx.beginPath();
         for (var x = -10; x <= w + 10; x += 8) {
           // the envelope makes the line swell and calm down like an audio signal
-          var env = 0.5 + 0.5 * Math.sin(x * l.e + t * 0.00022 + l.p);
-          var y = base
-            + Math.sin(x * l.f + t * l.s + l.p) * l.amp * env
-            + Math.sin(x * l.f * 2.3 + t * l.s * 1.6 + l.p * 2) * l.amp * 0.28 * env;
+          var env = 0.22 + 0.78 * Math.pow(Math.abs(Math.sin(x * l.e + t * 0.00022 + l.p)), 1.4);
+          // several waves of different sizes on top of each other give a rugged, jagged shape
+          var y = base + env * l.amp * (
+            Math.sin(x * l.f + t * l.s + l.p)
+            + 0.45 * Math.sin(x * l.f * 2.3 + t * l.s * 1.6 + l.p * 2)
+            + 0.25 * Math.sin(x * l.f * 4.7 + t * l.s * 2.3 + l.p * 3)
+            + 0.12 * Math.sin(x * l.f * 9.1 - t * l.s * 3.1 + l.p)
+          );
           if (x === -10) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
         ctx.strokeStyle = l.g;
