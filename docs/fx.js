@@ -8,7 +8,7 @@
   /* ---------------- background ---------------- */
   // Preferred: the WebGL aurora (aurora.js). If WebGL2 is not available the
   // simple sound-wave lines below are used instead.
-  var auroraOk = !!(window.RustifyAurora && window.RustifyAurora.start({ reduce: reduce, opacity: 0.5 }));
+  var auroraOk = !!(window.RustifyAurora && window.RustifyAurora.start({ reduce: reduce, opacity: 0.45 }));
   var canvas = document.getElementById("wave");
   if (auroraOk && canvas) canvas.style.display = "none";
   if (!auroraOk && canvas && canvas.getContext) {

@@ -6,15 +6,13 @@
 (function () {
   "use strict";
 
-  var COLORS = { background: "#0B0B0F", color1: "#E2632D", color2: "#FFB36B" };
-  var SPEED = 1;        // 1 = default speed
+  var COLORS = { background: "#0B0B0F", color1: "#9A2F08", color2: "#E2501C" };
+  var SPEED = 0.3;      // 1 = original speed; lower is calmer
   var SIZE = 1;
   var ANGLE = -Math.PI; // -180 degrees
-  var HOVER = 1;        // strength of the mouse effect
-  var REACH = 240;      // radius of the mouse effect in px
-  var SCALE = 0.4;      // inner render resolution (lower = faster)
-  var MAX_FPS = 30;
-  var LAYERS = 84;
+  var SCALE = 0.22;     // inner render resolution (lower = faster, the glow is soft anyway)
+  var MAX_FPS = 24;
+  var LAYERS = 64;
   var TWIST = 1.25;
   var DRAG = 0.18;
 
@@ -39,7 +37,7 @@
     "const float LAYERS = " + LAYERS.toFixed(1) + ";\n" +
     "const float TWIST = " + TWIST.toFixed(3) + ";\n" +
     "const float DRAG = " + DRAG.toFixed(3) + ";\n" +
-    "const float GAIN = 0.62;\n" +
+    "const float GAIN = 0.36;\n" +
     "const vec2 CENTRE = vec2(-0.62, 0.24);\n" +
     "const float TILT = 0.6;\n" +
     "const float ZOOM = 1.05;\n" +
@@ -194,41 +192,17 @@
 
     if (!build()) { canvas.remove(); return false; }
 
-    // mouse
-    var ptr = { tx: 0, ty: 0, inside: false };
-    var onMove = function (e) {
-      ptr.tx = e.clientX; ptr.ty = e.clientY;
-      ptr.inside = e.clientX >= 0 && e.clientX <= window.innerWidth && e.clientY >= 0 && e.clientY <= window.innerHeight;
-    };
-    var onOut = function (e) { if (!e.relatedTarget) ptr.inside = false; };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerdown", onMove, { passive: true });
-    document.addEventListener("pointerout", onOut);
-
+    // (no mouse interaction on purpose: the background stays calm)
     var cw = window.innerWidth || 1200, ch = window.innerHeight || 800;
-    var mx = 0, my = 0, vx = 0, vy = 0, on = 0, clock = reduce ? 6 : 0, lost = false, dirty = true;
+    var clock = reduce ? 6 : 0, lost = false, dirty = true;
     var raf = 0, last = -1, lastFrame = 0;
 
     function draw(dt) {
       if (!reduce) clock = (clock + dt * SPEED) % 3600;
-      var dpr = Math.min(window.devicePixelRatio || 1, 1);
-      var bw = Math.max(1, Math.round(cw * dpr)), bh = Math.max(1, Math.round(ch * dpr));
+      // the glow is soft, so a small canvas stretched by the browser looks the same
+      var bw = Math.max(1, Math.round(cw * 0.5)), bh = Math.max(1, Math.round(ch * 0.5));
       if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
-      resizeTarget(Math.max(1, Math.round(bw * SCALE)), Math.max(1, Math.round(bh * SCALE)));
-
-      var present = ptr.inside && !reduce ? 1 : 0;
-      if (present && on < 0.02) { mx = ptr.tx; my = ptr.ty; }
-      on += (present - on) * (1 - Math.exp(-dt * 5));
-      var k = 1 - Math.exp(-dt * 16);
-      var nx = mx + (ptr.tx - mx) * k, ny = my + (ptr.ty - my) * k;
-      if (dt > 0) {
-        var kv = 1 - Math.exp(-dt * 8);
-        vx += ((nx - mx) / dt - vx) * kv;
-        vy += ((ny - my) / dt - vy) * kv;
-      }
-      mx = nx; my = ny;
-      var vLen = Math.hypot(vx, vy) / ch;
-      var vCap = vLen > 3 ? 3 / vLen : 1;
+      resizeTarget(Math.max(1, Math.round(bw * SCALE * 2)), Math.max(1, Math.round(bh * SCALE * 2)));
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, tw, th);
@@ -239,10 +213,10 @@
       gl.uniform3f(uf.uC2, c2[0], c2[1], c2[2]);
       gl.uniform1f(uf.uSize, SIZE);
       gl.uniform1f(uf.uAngle, ANGLE);
-      gl.uniform2f(uf.uMouse, (mx - cw / 2) / ch, (ch / 2 - my) / ch);
-      gl.uniform1f(uf.uOn, on * HOVER);
-      gl.uniform1f(uf.uReach, REACH / ch);
-      gl.uniform2f(uf.uVel, vx / ch * vCap, -vy / ch * vCap);
+      gl.uniform2f(uf.uMouse, 0, 0);
+      gl.uniform1f(uf.uOn, 0);
+      gl.uniform1f(uf.uReach, 1);
+      gl.uniform2f(uf.uVel, 0, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -283,10 +257,7 @@
 
     function stop() {
       cancelAnimationFrame(raf);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onMove);
       window.removeEventListener("resize", onResize);
-      document.removeEventListener("pointerout", onOut);
       canvas.remove();
     }
 
