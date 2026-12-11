@@ -13,6 +13,7 @@ pub use model::*;
 
 use serde_json::Value;
 use std::fmt;
+use web::AGENT;
 
 const BASE: &str = "https://api.spotify.com/v1";
 
@@ -52,7 +53,7 @@ fn get_value(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, A
 }
 
 fn get_once(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, ApiError> {
-    let mut req = ureq::get(format!("{BASE}{path}")).header("Authorization", format!("Bearer {token}"));
+    let mut req = AGENT.get(format!("{BASE}{path}")).header("Authorization", format!("Bearer {token}"));
     for (k, v) in query {
         req = req.query(k, v);
     }
@@ -76,36 +77,58 @@ fn get_once(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, Ap
     }
 }
 
-/// Gövdeli/gövdesiz yazma isteği (PUT/POST). 2xx ve 204 başarılıdır.
-fn send(method: &str, token: &str, path: &str, query: &[(&str, &str)], body: Option<&Value>) -> Result<(), ApiError> {
+/// Yazma isteği (PUT/POST/DELETE; gövde isteğe bağlı). 2xx başarılıdır; yanıt gövdesi varsa JSON olarak döner.
+fn write(method: &str, token: &str, path: &str, query: &[(&str, &str)], body: Option<&Value>) -> Result<Value, ApiError> {
     let url = format!("{BASE}{path}");
     let auth = format!("Bearer {token}");
-    let status = {
-        let mut req = match method {
-            "PUT" => ureq::put(&url),
-            "POST" => ureq::post(&url),
-            _ => return Err(ApiError::Other("Desteklenmeyen istek türü.".into())),
+    let mut resp = match method {
+        "PUT" | "POST" => {
+            let mut req = if method == "PUT" { AGENT.put(&url) } else { AGENT.post(&url) }.header("Authorization", &auth);
+            for (k, v) in query {
+                req = req.query(k, v);
+            }
+            let req = req.config().http_status_as_error(false).build();
+            match body {
+                Some(b) => req.send_json(b),
+                None => req.send_empty(),
+            }
         }
-        .header("Authorization", &auth);
-        for (k, v) in query {
-            req = req.query(k, v);
+        "DELETE" => {
+            let mut req = AGENT.delete(&url).header("Authorization", &auth);
+            for (k, v) in query {
+                req = req.query(k, v);
+            }
+            let req = req.config().http_status_as_error(false).build();
+            match body {
+                Some(b) => req.force_send_body().send_json(b),
+                None => req.call(),
+            }
         }
-        let req = req.config().http_status_as_error(false).build();
-        let resp = match body {
-            Some(b) => req.send_json(b),
-            None => req.send_empty(),
-        }
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-        resp.status().as_u16()
-    };
+        _ => return Err(ApiError::Other("Desteklenmeyen istek türü.".into())),
+    }
+    .map_err(|e| ApiError::Other(e.to_string()))?;
+    let status = resp.status().as_u16();
+    let retry = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(5);
+    let text = resp.body_mut().read_to_string().unwrap_or_default();
+    let json: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     match status {
-        200..=299 => Ok(()),
+        200..=299 => Ok(json),
         401 => Err(ApiError::Unauthorized),
         403 => Err(ApiError::Other("Bu işlem için Spotify Premium gerekiyor veya izin yok (HTTP 403).".into())),
-        404 => Err(ApiError::Other("Çalma cihazı bulunamadı (HTTP 404). Birkaç saniye sonra tekrar dene.".into())),
-        429 => Err(ApiError::RateLimited(5)),
-        s => Err(ApiError::Other(format!("HTTP {s}"))),
+        404 if path.starts_with("/me/player") => Err(ApiError::Other("Çalma cihazı bulunamadı (HTTP 404). Birkaç saniye sonra tekrar dene.".into())),
+        404 => Err(ApiError::Other("İçerik bulunamadı (HTTP 404).".into())),
+        429 => Err(ApiError::RateLimited(retry)),
+        s => {
+            // Spotify'ın verdiği gerekçeyi kayda yaz ve kısaca göster: "HTTP 400" tek başına bir şey anlatmaz.
+            let why = json["error"]["message"].as_str().unwrap_or_default();
+            eprintln!("Spotify HTTP {s} {method} {path}: {}", text.chars().take(300).collect::<String>());
+            Err(ApiError::Other(if why.is_empty() { format!("HTTP {s}") } else { format!("HTTP {s}, {why}") }))
+        }
     }
+}
+
+fn send(method: &str, token: &str, path: &str, query: &[(&str, &str)], body: Option<&Value>) -> Result<(), ApiError> {
+    write(method, token, path, query, body).map(|_| ())
 }
 
 /// Belirtilen cihazda çalmayı başlatır. `uris` doluysa o liste, değilse `context_uri` çalınır.
@@ -468,10 +491,107 @@ pub fn playlist_items(token: &str, id: &str, offset: u32) -> Result<Page<Track>,
     Ok(page_of(&v, "", |i| Track::from_json(if i["item"].is_object() { &i["item"] } else { &i["track"] })))
 }
 
+/* ---------- Kitaplık ve çalma listesi düzenleme (Şubat 2026 sonrası uçlar) ---------- */
+
+/// Spotify kimliği: yalnızca harf-rakam. Yola/sorguya girmeden önce doğrulanır.
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 32 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// `spotify:track|album|playlist|episode:<kimlik>` biçimi.
+fn valid_uri(uri: &str) -> bool {
+    let mut p = uri.split(':');
+    matches!((p.next(), p.next(), p.next(), p.next()), (Some("spotify"), Some("track" | "album" | "playlist" | "episode"), Some(id), None) if valid_id(id))
+}
+
+fn check_uris(uris: &[String]) -> Result<(), ApiError> {
+    if uris.iter().all(|u| valid_uri(u)) {
+        Ok(())
+    } else {
+        Err(ApiError::Other("Geçersiz Spotify bağlantısı.".into()))
+    }
+}
+
+fn check_playlist(id: &str) -> Result<(), ApiError> {
+    if valid_id(id) {
+        Ok(())
+    } else {
+        Err(ApiError::Other("Geçersiz çalma listesi.".into()))
+    }
+}
+
+/// Kitaplığa kaydeder (`saved`) ya da kitaplıktan çıkarır: şarkı, albüm, çalma listesi.
+/// PUT/DELETE /me/library; istek başına en çok 40 öğe.
+pub fn library_set(token: &str, uris: &[String], saved: bool) -> Result<(), ApiError> {
+    check_uris(uris)?;
+    for chunk in uris.chunks(40) {
+        send(if saved { "PUT" } else { "DELETE" }, token, "/me/library", &[("uris", &chunk.join(","))], None)?;
+    }
+    Ok(())
+}
+
+/// Her bağlantı kitaplıkta kayıtlı mı? Sonuç, girişle aynı sırada. GET /me/library/contains (en çok 40).
+pub fn library_contains(token: &str, uris: &[String]) -> Result<Vec<bool>, ApiError> {
+    check_uris(uris)?;
+    let mut out = Vec::with_capacity(uris.len());
+    for chunk in uris.chunks(40) {
+        let v = get_value(token, "/me/library/contains", &[("uris", &chunk.join(","))])?;
+        out.extend((0..chunk.len()).map(|i| v[i].as_bool().unwrap_or(false)));
+    }
+    Ok(out)
+}
+
+/// Çalma listesinin sonuna parça ekler (POST /playlists/{id}/items, istek başına en çok 100).
+pub fn playlist_add(token: &str, id: &str, uris: &[String]) -> Result<(), ApiError> {
+    check_playlist(id)?;
+    check_uris(uris)?;
+    for chunk in uris.chunks(100) {
+        send("POST", token, &format!("/playlists/{id}/items"), &[], Some(&serde_json::json!({ "uris": chunk })))?;
+    }
+    Ok(())
+}
+
+/// Parçaları çalma listesinden çıkarır (DELETE /playlists/{id}/items). Aynı parça birden çok kez varsa hepsi çıkar.
+pub fn playlist_remove(token: &str, id: &str, uris: &[String]) -> Result<(), ApiError> {
+    check_playlist(id)?;
+    check_uris(uris)?;
+    for chunk in uris.chunks(100) {
+        let items: Vec<Value> = chunk.iter().map(|u| serde_json::json!({ "uri": u })).collect();
+        send("DELETE", token, &format!("/playlists/{id}/items"), &[], Some(&serde_json::json!({ "items": items })))?;
+    }
+    Ok(())
+}
+
+/// Yeni, özel (gizli) çalma listesi oluşturur (POST /me/playlists).
+pub fn playlist_create(token: &str, name: &str) -> Result<Playlist, ApiError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(ApiError::Other("Çalma listesi adı boş olamaz.".into()));
+    }
+    let v = write("POST", token, "/me/playlists", &[], Some(&serde_json::json!({ "name": name, "public": false })))?;
+    Playlist::from_json(&v).ok_or_else(|| ApiError::Other("Çalma listesi oluşturulamadı.".into()))
+}
+
+/// Çalma listesini yeniden adlandırır (PUT /playlists/{id}).
+pub fn playlist_rename(token: &str, id: &str, name: &str) -> Result<(), ApiError> {
+    check_playlist(id)?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(ApiError::Other("Çalma listesi adı boş olamaz.".into()));
+    }
+    send("PUT", token, &format!("/playlists/{id}"), &[], Some(&serde_json::json!({ "name": name })))
+}
+
 /// Son çalınanlar (GET /me/player/recently-played)
-pub fn recently_played(token: &str) -> Result<Vec<Track>, ApiError> {
+pub fn recently_played(token: &str) -> Result<Vec<PlayedTrack>, ApiError> {
     let v = get_value(token, "/me/player/recently-played", &[("limit", "50")])?;
-    Ok(page_of(&v, "", |i| Track::from_json(&i["track"])).items)
+    let items = v["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+    Ok(items
+        .iter()
+        .filter_map(|i| {
+            Some(PlayedTrack { track: Track::from_json(&i["track"])?, played_at: i["played_at"].as_str().unwrap_or_default().to_string() })
+        })
+        .collect())
 }
 
 /// Albüm parçaları (GET /albums/{id}/tracks). Parça nesnelerinde albüm bilgisi yok; çağıran verir.
@@ -521,6 +641,27 @@ mod tests {
     #[test]
     fn null_track_is_skipped() {
         assert!(Track::from_json(&Value::Null).is_none());
+    }
+
+    #[test]
+    fn only_wellformed_uris_and_ids_pass() {
+        assert!(valid_uri("spotify:track:4iV5W9uYEdYUVa79Axb7Rh"));
+        assert!(valid_uri("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"));
+        assert!(!valid_uri("spotify:artist:4iV5W9uYEdYUVa79Axb7Rh")); // sanatçı takibi bu sürümde yok
+        assert!(!valid_uri("spotify:track:abc,spotify:track:def")); // virgülle ikinci öğe sokulamaz
+        assert!(!valid_uri("spotify:track:"));
+        assert!(!valid_uri("https://open.spotify.com/track/x"));
+        assert!(valid_id("3cEYpjA9oz9GiPac4AsH4n"));
+        assert!(!valid_id("../me"));
+        assert!(!valid_id("a/b"));
+        assert!(!valid_id(""));
+    }
+
+    #[test]
+    fn playlist_knows_owner_and_collaboration() {
+        let v = serde_json::json!({ "id": "p1", "name": "Yol", "owner": { "id": "u1", "display_name": "Ali" }, "collaborative": true, "images": [] });
+        let p = Playlist::from_json(&v).unwrap();
+        assert_eq!((p.owner_id.as_str(), p.collaborative), ("u1", true));
     }
 
     #[test]

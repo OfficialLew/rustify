@@ -15,6 +15,10 @@
 Windows 11 için Rust ve Tauri ile yazılmış, hafif ve şık bir Spotify istemcisi.
 
 <p align="center">
+  <img src="docs/screenshot-home.png" alt="Ana sayfa: son çalınan albümler ve şarkılar" width="49%">
+  <img src="docs/screenshot-nowplaying.png" alt="Kapaktan renklerle Şimdi Çalıyor ekranı" width="49%">
+  <img src="docs/screenshot-album.png" alt="Şarkı sayısı ve süresiyle albüm sayfası" width="49%">
+  <img src="docs/screenshot-menu.png" alt="Sağ tık menüsü: beğen, çalma listesine ekle, sıraya ekle" width="49%">
   <img src="docs/screenshot-discography.png" alt="Sanatçı diskografisi" width="49%">
   <img src="docs/screenshot-setup.png" alt="İlk açılış: Client ID seçimi" width="49%">
 </p>
@@ -25,7 +29,11 @@ Windows 11 için Rust ve Tauri ile yazılmış, hafif ve şık bir Spotify istem
 
 - Ana sayfa, arama, kitaplık, beğenilen şarkılar, çalma listeleri, albüm ve sanatçı sayfaları, profilin ve en çok dinlediklerin
 - Senkronize şarkı sözleri, çalma sırası ve kapaktan alınan renklerle "Şimdi Çalıyor" ekranı
+- Şarkı ve albüm beğenme, çalma listesine şarkı ekleme, kendi listelerini oluşturma, yeniden adlandırma ve silme (şarkıya sağ tıkla)
 - Spotify Connect: bu bilgisayarda çal ya da telefonunu, hoparlörünü, TV'ni yönet
+- Canlı kitaplık: ana sayfa, beğenilenler ve çalma listeleri arka planda sessizce yenilenir; yerel "son çalınanlar" şarkıyı hemen gösterir (Spotify geç yazabilir)
+- Albüm ve çalma listesi toplamları (şarkı sayısı ve süre)
+- GitHub sürümlerinden imzalı otomatik güncelleme (kurmadan önce sorar, kapatılabilir)
 - Medya tuşları ve Windows medya kartı, sistem tepsisi, bildirimler, Windows ile başlama
 - Türkçe ve İngilizce, koyu ve açık tema
 - Küçük: kurulum dosyası yaklaşık 2 MB
@@ -62,6 +70,8 @@ Rustify'ın içinde müzik çalmak Premium gerektirir; bu, tüm üçüncü parti
 - Girişi Spotify'ın kendi sayfasında yaparsın; Rustify şifreni hiç görmez.
 - Giriş anahtarları düz dosyada değil, Windows Kimlik Bilgisi Yöneticisi'nde saklanır.
 - Rustify yalnızca Spotify ile, şarkı sözleri için [LRCLIB](https://lrclib.net) ile (sanatçı, şarkı, albüm adı ve süre) ve sanatçı tanıtımları için Vikipedi ile (sanatçı adı) konuşur. Analiz ya da izleme yoktur.
+- Güncelleme: Rustify açılışta GitHub'a yalnızca en son sürüm numarasını sorar (Ayarlar'dan kapatabilirsin). Güncellemeler imzalıdır ve sen onaylamadan kurulmaz.
+- Yerel "son çalınanlar" listesi yalnızca bilgisayarında tutulur, çıkış yapınca silinir.
 
 ## Kaynak koddan derleme
 

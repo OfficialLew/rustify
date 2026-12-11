@@ -1,6 +1,6 @@
 // Kullanıcı tercihleri: yalnızca bu cihazda (localStorage), hiçbir yere gönderilmez.
 const KEY = "rustify.prefs";
-const defaults = { theme: "dark", ambient: true, playlistsOpen: true, notify: false, volume: 0.85, lang: null, glow: "normal" };
+const defaults = { theme: "dark", ambient: true, playlistsOpen: true, notify: false, volume: 0.85, lang: null, glow: "normal", autoUpdate: true };
 
 function load() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; }

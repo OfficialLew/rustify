@@ -14,7 +14,18 @@ const EN = {
   "Beklenmeyen hata: {msg}": "Unexpected error: {msg}", "Beklenmeyen bir hata oluştu.": "Something went wrong.",
   "Rustify'ı masaüstü uygulaması olarak aç.": "Open Rustify as a desktop app.",
   // Ana sayfa
-  "Son çalınanlar": "Recently played", "Henüz dinleme geçmişin yok.": "You have no listening history yet.", "Beğenilen şarkılar": "Liked songs",
+  "Son çalınanlar": "Recently played", "Son çalınan şarkılar": "Recently played songs", "{h} sa {m} dk": "{h} hr {m} min", "{m} dk": "{m} min",
+  "Ayarlar (yeni sürüm var)": "Settings (update available)", "Güncelleme": "Updates",
+  "Yeni sürüm var: {v}. Ayarlar'dan güncelleyebilirsin.": "New version available: {v}. You can update from Settings.",
+  "Rustify güncellensin mi?": "Update Rustify?", "Güncelle": "Update",
+  "Rustify {v} indirilip kurulur ve uygulama yeniden başlar. Çalan müzik durur.": "Rustify {v} will be downloaded and installed, and the app will restart. Music will stop.",
+  "Yeni sürüm: {v}": "New version: {v}", "Şimdi güncelle": "Update now", "Güncellemeleri denetle": "Check for updates",
+  "İndiriliyor…": "Downloading…", "Denetleniyor…": "Checking…", "En son sürümdesin.": "You're on the latest version.",
+  "Zaten en son sürümdesin.": "You're already on the latest version.",
+  "Güncelleme denetlenemedi. İnternet bağlantını kontrol et.": "Couldn't check for updates. Check your internet connection.",
+  "Yeni sürümler GitHub'dan alınır. Her güncelleme imzalıdır; imzası uyuşmayan paket kurulmaz.": "New versions come from GitHub. Every update is signed; a package with a bad signature is never installed.",
+  "Açılışta güncellemeleri denetle": "Check for updates on startup",
+  "Rustify açılırken yeni sürüm olup olmadığına bakar; GitHub'a yalnızca sürüm numarası sorulur. Kurulum her zaman senin onayınla olur.": "Rustify checks for a new version at startup; only the version number is sent to GitHub. Installing always needs your OK.", "Söz servisi (LRCLIB) şu an yanıt vermiyor.": "The lyrics service (LRCLIB) is not responding right now.", "Henüz dinleme geçmişin yok.": "You have no listening history yet.", "Beğenilen şarkılar": "Liked songs",
   // Arama
   "Şarkı, sanatçı, albüm": "Song, artist, album", "Sanatçılar": "Artists", "Şarkılar": "Songs", "Albümler": "Albums", "Sonuç bulunamadı.": "No results found.",
   // Kitaplık
@@ -42,7 +53,7 @@ const EN = {
   "Dil": "Language", "Uygulamanın dilini seç.": "Choose the language of the app.", "Türkçe": "Türkçe", "English": "English",
   "Çalma listelerini kenar çubuğunda göster": "Show playlists in the sidebar", "Gizlediğinde yalnızca çalma listeleri gizlenir; Beğenilen Şarkılar yerinde kalır.": "Hiding only hides playlists; Liked Songs stays in place.",
   "Çalma": "Playback", "Ses kalitesi ve normalleştirme": "Audio quality and normalization", "Spotify'ın resmi oynatıcısı bunları kendisi yönetir; buradan değiştirilemez.": "Spotify's official player manages these; they can't be changed here.", "Otomatik": "Automatic",
-  "Klavye kısayolları": "Keyboard shortcuts", "Boşluk": "Space", " oynat / duraklat": " play / pause", " sonraki": " next", " önceki": " previous", " ses": " volume", " sessize al": " mute", " tam ekran": " fullscreen", " Şu an çalanı kapat": " close Now Playing",
+  "Klavye kısayolları": "Keyboard shortcuts", "Boşluk": "Space", " oynat / duraklat": " play / pause", " sonraki": " next", " önceki": " previous", " ses": " volume", " sessize al": " mute", " tam ekran": " fullscreen", " verileri yenile": " refresh data", " Şu an çalanı kapat": " close Now Playing",
   "Kapatınca arka planda çal": "Keep playing in background when closed", "Pencereyi kapatınca Rustify sistem tepsisine iner, müzik durmaz. Tamamen kapatmak için tepsi simgesine sağ tıkla.": "Closing the window sends Rustify to the system tray and the music keeps playing. Right-click the tray icon to quit completely.",
   "Windows ile başlat": "Start with Windows", "Bilgisayar açılınca Rustify tepside sessizce başlar.": "Rustify starts quietly in the tray when your computer starts.",
   "Şarkı değişince bildirim göster": "Show a notification when the song changes", "Yalnızca pencere arka plandayken ya da tepsideyken gösterilir.": "Only shown while the window is in the background or in the tray.", "Şarkı bildirimi": "Song notification",
@@ -85,8 +96,21 @@ const EN = {
   "Oynatıcı başlatılamadı: {msg}": "Couldn't start the player: {msg}", "Spotify oturumu ses için yetersiz. Çıkış yapıp yeniden giriş yap.": "Your Spotify session isn't enough for audio. Sign out and sign in again.",
   "Çalma hatası: {msg}": "Playback error: {msg}", "Spotify oynatıcısına bağlanılamadı.": "Couldn't connect to the Spotify player.",
   "Oynatıcı zamanında hazır olmadı. Tekrar dene.": "The player wasn't ready in time. Try again.",
+  // Beğenme, menü, çalma listesi düzenleme
+  "Beğen": "Like", "Beğenmekten vazgeç": "Unlike", "Diğer": "More", "Vazgeç": "Cancel", "Tamam": "OK", "Kaydet": "Save", "Sil": "Delete", "Oluştur": "Create",
+  "Yeni çalma listesi": "New playlist", "Çalma listesi adı": "Playlist name", "Yeni çalma listem": "My new playlist",
+  "“{name}” oluşturuldu.": "“{name}” created.", "“{name}” silindi.": "“{name}” deleted.",
+  "“{title}”, “{name}” listesine eklendi.": "“{title}” added to “{name}”.", "{n} şarkı “{name}” listesine eklendi.": "{n} songs added to “{name}”.",
+  "“{title}” listeden çıkarıldı.": "“{title}” removed from the playlist.",
+  "Beğenilen Şarkılar'a eklendi.": "Added to Liked Songs.", "Beğenilenlerden çıkarıldı.": "Removed from Liked Songs.",
+  "Çalma listesine ekle": "Add to playlist", "Bu listeden çıkar": "Remove from this playlist", "Sanatçıya git": "Go to artist", "Albüme git": "Go to album",
+  "Bağlantıyı kopyala": "Copy link", "Bağlantı kopyalandı.": "Link copied.", "Kopyalanamadı.": "Couldn't copy.",
+  "Yeniden adlandır": "Rename", "Çalma listesini sil": "Delete playlist", "Çalma listesi silinsin mi?": "Delete this playlist?",
+  "“{name}” kitaplığından kaldırılır. İstersen Spotify hesap sayfandan geri getirebilirsin.": "“{name}” will be removed from your library. You can restore it from your Spotify account page.",
   // Rust'tan gelen hata iletileri (tam eşleşme)
+  "Geçersiz çalma listesi.": "Invalid playlist.", "Çalma listesi adı boş olamaz.": "The playlist name can't be empty.", "Çalma listesi oluşturulamadı.": "Couldn't create the playlist.",
   "Oturum geçersiz. Yeniden giriş yap.": "Your session is no longer valid. Please sign in again.",
+  "Oturum süresi doldu. Yeniden giriş yap.": "Your session has expired. Please sign in again.",
   "Bu içeriğe erişim izni yok (HTTP 403).": "You don't have access to this content (HTTP 403).", "İçerik bulunamadı (HTTP 404).": "Content not found (HTTP 404).",
   "Desteklenmeyen istek türü.": "Unsupported request type.", "Bu işlem için Spotify Premium gerekiyor veya izin yok (HTTP 403).": "This action needs Spotify Premium or you don't have permission (HTTP 403).",
   "Çalma cihazı bulunamadı (HTTP 404). Birkaç saniye sonra tekrar dene.": "Playback device not found (HTTP 404). Try again in a few seconds.", "Bilinmeyen kumanda komutu.": "Unknown control command.",
@@ -103,6 +127,10 @@ const EN_PATTERNS = [
   [/^Spotify isteği başarısız: (.*)$/, "Spotify request failed: $1"],
   [/^(\d+) numaralı port başka bir program tarafından kullanılıyor\.$/, "Port $1 is being used by another program."],
   [/^Spotify'a bağlanılamadı: (.*)$/, "Couldn't connect to Spotify: $1"],
+  [/^Spotify şu an yanıt vermiyor \(HTTP (\d+)\)\. Biraz sonra tekrar dene\.$/, "Spotify isn't responding right now (HTTP $1). Try again in a moment."],
+  [/^Spotify isteği reddetti \(HTTP (.*)\)\.$/, "Spotify rejected the request (HTTP $1)."],
+  [/^Spotify bu Client ID'yi tanımıyor\. Anahtarı kontrol et\.$/, "Spotify doesn't recognise this Client ID. Check the key."],
+  [/^Spotify giriş kodunu kabul etmedi\. Girişi yeniden başlat\.$/, "Spotify didn't accept the sign-in code. Start sign-in again."],
   [/^Güvenli depoya erişilemedi: (.*)$/, "Couldn't access secure storage: $1"],
   [/^Spotify yenileme anahtarı vermedi\.$/, "Spotify didn't provide a refresh key."],
 ];
@@ -124,6 +152,8 @@ export function t(text, vars) {
 
 /** Rust'tan gelen (Türkçe) hata iletisini geçerli dile çevirir; tanımazsa olduğu gibi bırakır. */
 export function tError(msg) {
+  // Spotify yenileme anahtarını reddettiyse (iptal/süre) uygulama giriş ekranına döner.
+  if (msg === "Oturum süresi doldu. Yeniden giriş yap.") window.dispatchEvent(new Event("rustify:session-expired"));
   if (lang() !== "en" || typeof msg !== "string") return msg;
   if (EN[msg]) return EN[msg];
   for (const [re, out] of EN_PATTERNS) if (re.test(msg)) return msg.replace(re, out);

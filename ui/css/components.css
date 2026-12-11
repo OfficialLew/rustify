@@ -124,6 +124,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .cover { position: relative; aspect-ratio: 1; border-radius: var(--r-md); overflow: hidden; background: var(--glass-2); box-shadow: var(--shadow-2); }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity var(--t-slow) var(--ease-out); }
 .cover img.loaded { opacity: 1; }
+.cover img.instant { transition: none; }
+.ibtn.has-badge { position: relative; }
+.ibtn.has-badge::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--like); box-shadow: 0 0 0 2px var(--fade-end); }
+.upd { display: flex; align-items: center; gap: var(--sp-3); }
+.upd .btn { white-space: nowrap; flex: none; }
+.upd .set-value { text-align: right; max-width: 230px; }
 .cover.round { border-radius: 50%; }
 .cover.empty-cover { display: grid; place-items: center; color: var(--text-3); }
 /* Beğenilen Şarkılar: kapak görseli yok, renkli bir karo */
@@ -142,7 +148,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .card .sub { margin-top: 2px; font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- TrackRow ---------- */
-.row { display: grid; grid-template-columns: 32px 40px 1fr 1fr 28px 48px; align-items: center; gap: var(--sp-3);
+.row { display: grid; grid-template-columns: 32px 40px 1fr 1fr 28px 28px 28px 48px; align-items: center; gap: var(--sp-3);
   height: 56px; padding: 0 var(--sp-3); border-radius: var(--r-md); width: 100%; text-align: left;
   transition: background var(--t-fast) var(--ease-out); }
 .row:hover { background: var(--glass-hover); }
@@ -155,8 +161,41 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .row .dur { color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
 .row.playing .name { color: var(--text); }
 .row.playing .idx { color: var(--text); }
-.row .q { opacity: 0; transition: opacity var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out); }
-.row:hover .q, .row:focus-within .q { opacity: 1; }
+.row .q, .row .more, .row .like { opacity: 0; transition: opacity var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
+.row:hover .q, .row:focus-within .q, .row:hover .more, .row:focus-within .more, .row:hover .like, .row:focus-within .like { opacity: 1; }
+.row .like.liked { opacity: 1; } /* beğenilenlerin kalbi her zaman görünür */
+
+/* ---------- Kalp (beğen) ---------- */
+.like.liked { color: var(--like); }
+.like.liked:hover { color: var(--like); }
+.like.liked .icon { --src: url("../icons/heart-fill.svg") !important; }
+.like.pop .icon { animation: like-pop .32s var(--ease-out); }
+@keyframes like-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+
+/* ---------- Menü ---------- */
+.menu { position: fixed; z-index: 60; min-width: 220px; max-width: 320px; max-height: min(440px, calc(100vh - 16px)); overflow-y: auto; padding: var(--sp-2);
+  border-radius: var(--r-md); animation: menu-in var(--t-fast) var(--ease-out); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.menu .mi { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: 34px; padding: 0 var(--sp-3); border-radius: var(--r-sm);
+  font-size: var(--fs-base); text-align: left; color: var(--text); }
+.menu .mi .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .mi .ph { width: 16px; flex: none; }
+.menu .mi .icon { flex: none; color: var(--text-2); }
+.menu .mi:hover:not(:disabled), .menu .mi:focus-visible { background: var(--glass-hover); outline: none; }
+.menu .mi:disabled { opacity: .45; }
+.menu .mi.danger, .menu .mi.danger .icon { color: var(--danger); }
+.menu .mi.back { color: var(--text-2); font-weight: 550; }
+.menu .sep { height: 1px; margin: var(--sp-2) var(--sp-2); background: var(--glass-border); }
+.menu .mhead { padding: var(--sp-2) var(--sp-3); font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+
+/* ---------- Küçük pencere (ad sor / onay) ---------- */
+.modal-back { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: var(--scrim); animation: menu-in var(--t-fast) var(--ease-out); }
+.modal { width: min(380px, calc(100vw - 32px)); padding: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
+.modal input { height: 38px; padding: 0 var(--sp-4); border-radius: var(--r-sm); background: var(--glass-hover); border: 1px solid var(--glass-border); color: var(--text); font-size: var(--fs-md); }
+.modal input:focus { outline: none; border-color: var(--focus); }
+.modal-text { color: var(--text-2); line-height: 1.5; }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); }
+.btn.primary.danger { background: var(--danger); color: #fff; }
 
 /* ---------- Genel yardımcılar ---------- */
 .hidden { display: none !important; }

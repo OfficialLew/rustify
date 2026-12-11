@@ -1,6 +1,7 @@
 // Oynatıcı arayüzü: mini çubuk + "Şu an çalan" ekranı (şarkı sözü ve kuyruk panelleriyle).
 // Parçalar BİR KEZ kurulur ve durum değiştikçe yerinde güncellenir; böylece şarkı değişiminde titreme/yeniden yükleme olmaz.
 import { h, Icon, IconButton, GlassPanel, Slider, Cover, fmtTime, toast } from "./components.js";
+import { LikeButton } from "./library.js";
 import { paletteFromImage, applyAmbient, resetAmbient } from "./ambient.js";
 import * as backend from "./backend.js";
 import * as P from "./player.js";
@@ -262,10 +263,14 @@ function syncRemote() {
 const lyricsBtn = L(IconButton("mic-vocal", t("Şarkı sözleri"), { size: "sm", onClick: () => openNowPlaying("lyrics") }), "Şarkı sözleri");
 const queueBtn = L(IconButton("list", t("Kuyruk"), { size: "sm", onClick: () => openNowPlaying("queue") }), "Kuyruk");
 
+// Çalan şarkının kalbi: şarkı değişince yuvadaki düğme yenisiyle değişir.
+const miniLike = h("span", { class: "like-slot" });
+const npLike = h("span", { class: "like-slot" });
+
 const mini = GlassPanel({ class: "mini raised hidden" },
   L(h("button", { class: "meta", "aria-label": t("Şu an çalan"), onClick: () => openNowPlaying() }, miniCover, h("div", {}, miniTitle, miniArtist)), "Şu an çalan"),
   h("div", { class: "transport" }, miniControls.el, h("div", { class: "bar" }, elapsed[0], miniBar, total[0])),
-  h("div", { class: "right" }, devLabel, devBtn, lyricsBtn, queueBtn, miniMute, miniVol));
+  h("div", { class: "right" }, devLabel, devBtn, miniLike, lyricsBtn, queueBtn, miniMute, miniVol));
 
 /* ---------- Şu an çalan ---------- */
 const npLyricsBtn = L(IconButton("mic-vocal", t("Şarkı sözleri"), { onClick: () => setPanel(panel === "lyrics" ? null : "lyrics") }), "Şarkı sözleri");
@@ -279,7 +284,7 @@ const np = h("div", { class: "np" },
       h("div", { class: "titles" }, npTitle, npArtist, remoteNote),
       h("div", { class: "transport" }, h("div", { class: "bar" }, elapsed[1], npBar, total[1]), npControls.el),
       h("div", { class: "vol" }, npMute, npVol, Icon("volume-2", "sm")),
-      h("div", { class: "tools" }, npLyricsBtn, npQueueBtn, npDevBtn)),
+      h("div", { class: "tools" }, npLike, npLyricsBtn, npQueueBtn, npDevBtn)),
     h("div", { class: "side" }, lyricsPanel.el, queuePanel.el)));
 
 /** Kapağı fare konumuna göre eğer (en fazla ±14°). Kapsayıcı yerinde durur, yalnızca görüntü döner; fare çıkınca yumuşakça yerine oturur. */
@@ -363,6 +368,8 @@ function renderState() {
     miniTitle.textContent = npTitle.textContent = tr.title;
     miniArtist.textContent = tr.artists.map((a) => a.name).join(", ");
     setArtists(npArtist, tr.artists);
+    miniLike.replaceChildren(LikeButton(tr, { onError: (e) => toast(e.message) }));
+    npLike.replaceChildren(LikeButton(tr, { onError: (e) => toast(e.message), size: "" }));
     updateAmbient(tr.album.cover);
     markPlaying();
     if (npOpen && panel === "lyrics") lyricsPanel.load(tr);

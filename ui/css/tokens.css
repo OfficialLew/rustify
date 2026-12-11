@@ -60,6 +60,8 @@
   --text-3: rgb(255 255 255 / 0.40);
   --accent: rgb(var(--ambient-a));
   --accent-fg: #0b0b0d;
+  --like: #ff5d7a;   /* beğenilmiş kalp */
+  --danger: #ff6b6b; /* silme / kaldırma */
 
   --glass-1: rgb(30 30 36 / 0.45);
   --glass-2: rgb(44 44 52 / 0.55);
@@ -87,6 +89,8 @@
   --text-2: rgb(0 0 0 / 0.58);
   --text-3: rgb(0 0 0 / 0.38);
   --accent-fg: #ffffff;
+  --like: #e0245e;
+  --danger: #d62f2f;
 
   --glass-1: rgb(255 255 255 / 0.55);
   --glass-2: rgb(255 255 255 / 0.70);

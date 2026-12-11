@@ -1,5 +1,7 @@
-import { h, Icon, IconButton, Button, GlassPanel, SearchField, AlbumCard, TrackRow, NavItem, Cover, LikedCover, coverOf, Toggle, Segmented, Chip, toast } from "./components.js";
+import { h, Icon, IconButton, Button, GlassPanel, SearchField, AlbumCard, TrackRow, NavItem, Cover, LikedCover, coverOf, Toggle, Segmented, Chip, toast, openMenu, askText, askConfirm } from "./components.js";
 import * as backend from "./backend.js";
+import * as lib from "./library.js";
+import * as history from "./history.js";
 import { inTauri } from "./backend.js";
 import { LoginScreen } from "./login.js";
 import * as P from "./player.js";
@@ -11,6 +13,7 @@ import { paletteFromImage, vivid } from "./ambient.js";
 
 const state = {
   user: null,
+  meId: null, // Spotify kullanıcı kimliği: hangi çalma listelerini düzenleyebileceğimizi bilmek için
   view: { type: "home" },
   back: [], // geri gidilecek ekranlar
   playlists: [],
@@ -21,10 +24,20 @@ let likedPromise = null;
 const rowOf = (tr) => ({ id: tr.id, title: tr.title, artists: tr.artists, cover: tr.album.cover, durationMs: tr.durationMs });
 const fmtCount = (n) => new Intl.NumberFormat(locale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
+// Kitaplığın "canlı" verileri (geçmiş, beğenilenler, çalma listeleri): başka cihazda ya da resmi Spotify uygulamasında
+// değişebildikleri için 30 sn'den eskiyse yeniden okunur. Sanatçı/albüm bilgisi gibi durağan veriler oturum boyunca kalır.
+const LIVE = /^(recent|playlists|liked:|albums:|followed:|pl:)/;
+const LIVE_MS = 10_000;
+const stamps = new Map();
+
 async function cached(key, loader) {
-  if (!cache.has(key)) cache.set(key, await loader());
+  if (cache.has(key) && LIVE.test(key) && Date.now() - (stamps.get(key) ?? 0) > LIVE_MS) cache.delete(key);
+  if (!cache.has(key)) { cache.set(key, await loader()); stamps.set(key, Date.now()); }
   return cache.get(key);
 }
+
+// Spotify'ın "son çalınanlar"ı (geç yazılır) + Rustify'ın kendi gördükleri, tek listede.
+const recentTracks = async () => history.merge(await backend.recentlyPlayed());
 
 /** Beğenilen şarkılardan bir örnek (ilk 200): sanatçı istatistikleri ve profil için. */
 function likedSample() {
@@ -52,11 +65,98 @@ function goBack() { const v = state.back.pop(); if (v) { state.view = v; renderS
 
 const openArtist = (a) => open({ type: "artist", id: a.id, name: a.name });
 const openAlbum = (a) => open({ type: "album", ...a });
-const openPlaylist = (p) => open({ type: "playlist", id: p.id, name: p.name, cover: p.cover, owner: p.owner });
+const playlistView = (p) => ({ type: "playlist", id: p.id, name: p.name, cover: p.cover, owner: p.owner, ownerId: p.ownerId, collaborative: p.collaborative });
+const openPlaylist = (p) => open(playlistView(p));
 
 async function queueTrack(track) {
   if (await P.addToQueue(track)) { toast(t("\"{title}\" sıraya eklendi.", { title: track.title })); refreshQueue(); }
 }
+
+/* ---------- Beğenme, sağ tık menüsü, çalma listesi düzenleme ---------- */
+// Parça eklemek/çıkarmak için listenin sahibi ya da ortak çalışan olmak gerekir.
+const canEdit = (p) => !!p && (p.collaborative || (!!state.meId && p.ownerId === state.meId));
+const dropPlaylistCache = (id) => { for (const k of [...cache.keys()]) if (k.startsWith(`pl:${id}:`)) cache.delete(k); };
+const isRealTrack = (tr) => typeof tr.uri === "string" && tr.uri.startsWith("spotify:track:");
+
+async function createPlaylist() {
+  const name = await askText({ title: t("Yeni çalma listesi"), label: t("Çalma listesi adı"), value: t("Yeni çalma listem"), confirm: t("Oluştur") });
+  if (!name) return null;
+  try {
+    const p = await backend.playlistCreate(name);
+    state.playlists = [p, ...state.playlists];
+    cache.delete("playlists");
+    refreshSidebar();
+    toast(t("“{name}” oluşturuldu.", { name: p.name }));
+    return p;
+  } catch (e) { toast(e.message); return null; }
+}
+
+async function addToPlaylist(p, tracks) {
+  const uris = tracks.filter(isRealTrack).map((tr) => tr.uri);
+  if (!uris.length) return;
+  try {
+    await backend.playlistAdd(p.id, uris);
+    dropPlaylistCache(p.id);
+    toast(tracks.length === 1 ? t("“{title}”, “{name}” listesine eklendi.", { title: tracks[0].title, name: p.name }) : t("{n} şarkı “{name}” listesine eklendi.", { n: uris.length, name: p.name }));
+  } catch (e) { toast(e.message); }
+}
+
+async function removeFromPlaylist(tr, source) {
+  try {
+    await backend.playlistRemove(source.playlistId, [tr.uri]);
+    dropPlaylistCache(source.playlistId);
+    const list = source.row?.closest(".tracklist");
+    list?.querySelectorAll(`.row[data-id="${CSS.escape(tr.id)}"]`).forEach((r) => r.remove());
+    list?.querySelectorAll(".row .idx").forEach((el, i) => { el.textContent = i + 1; });
+    toast(t("“{title}” listeden çıkarıldı.", { title: tr.title }));
+    refreshLive({ lists: false }); // şarkı sayısı/süre satırı ve liste Spotify'daki haline uysun
+  } catch (e) { toast(e.message); }
+}
+
+function playlistTargets(tr, source) {
+  const mine = state.playlists.filter((p) => canEdit(p) && p.id !== source?.playlistId);
+  return [
+    { label: t("Yeni çalma listesi"), icon: "plus", onClick: async () => { const p = await createPlaylist(); if (p) addToPlaylist(p, [tr]); } },
+    ...(mine.length ? [{ separator: true }] : []),
+    ...mine.map((p) => ({ label: p.name, icon: "list-music", onClick: () => addToPlaylist(p, [tr]) })),
+  ];
+}
+
+function trackMenu(tr, source) {
+  const real = isRealTrack(tr);
+  const withId = tr.artists.filter((a) => a.id);
+  const artistItem = withId.length === 1
+    ? { label: t("Sanatçıya git"), icon: "user-round", onClick: () => openArtist(withId[0]) }
+    : withId.length > 1 ? { label: t("Sanatçıya git"), icon: "user-round", submenu: () => withId.map((a) => ({ label: a.name, onClick: () => openArtist(a) })) } : null;
+  const items = [
+    { label: t("Sıraya ekle"), icon: "list-plus", onClick: () => queueTrack(tr) },
+    real && { label: lib.isSaved(tr.id) ? t("Beğenmekten vazgeç") : t("Beğen"), icon: "heart",
+      onClick: () => lib.toggle(tr).then((on) => toast(on ? t("Beğenilen Şarkılar'a eklendi.") : t("Beğenilenlerden çıkarıldı."))).catch((e) => toast(e.message)) },
+    real && { label: t("Çalma listesine ekle"), icon: "plus", submenu: () => playlistTargets(tr, source) },
+    source?.playlistId && real && { label: t("Bu listeden çıkar"), icon: "trash-2", danger: true, onClick: () => removeFromPlaylist(tr, source) },
+    { separator: true },
+    artistItem,
+    tr.album?.id && { label: t("Albüme git"), icon: "disc-3",
+      onClick: () => openAlbum({ id: tr.album.id, name: tr.album.name, cover: tr.album.cover, artist: tr.artists[0]?.name ?? "", artistId: tr.artists[0]?.id ?? null }) },
+    real && { label: t("Bağlantıyı kopyala"), icon: "copy",
+      onClick: () => navigator.clipboard.writeText(`https://open.spotify.com/track/${tr.id}`).then(() => toast(t("Bağlantı kopyalandı.")), () => toast(t("Kopyalanamadı."))) },
+  ];
+  return items.filter(Boolean);
+}
+
+/** Bir parça satırı: kalp, sıraya ekle, "…" ve sağ tık menüsü hazır. source: düzenlenebilir bir çalma listesinin içindeysek { playlistId }. */
+function trackRow(tr, index, { onPlay, source = null }) {
+  const ctx = source && { ...source, row: null };
+  const row = TrackRow(rowOf(tr), index, {
+    playing: current()?.id === tr.id, onClick: onPlay, onArtist: openArtist, onQueue: () => queueTrack(tr),
+    like: lib.LikeButton(tr, { onError: (e) => toast(e.message) }),
+    onMenu: (x, y) => openMenu(x, y, trackMenu(tr, ctx)),
+  });
+  if (ctx) ctx.row = row;
+  return row;
+}
+
+async function newPlaylist() { const p = await createPlaylist(); if (p) go(playlistView(p)); }
 
 /* ---------- Kenar çubuğu ---------- */
 function togglePlaylists() { prefs.set("playlistsOpen", !prefs.get("playlistsOpen")); refreshSidebar(); }
@@ -104,7 +204,7 @@ function Sidebar() {
   const v = state.view;
   const nav = (icon, label, type) => NavItem(icon, label, { active: v.type === type, onClick: () => go({ type }) });
   const open = prefs.get("playlistsOpen");
-  const playlistItem = (p) => NavItem("list-music", p.name, { active: v.type === "playlist" && v.id === p.id, onClick: () => go({ type: "playlist", id: p.id, name: p.name, cover: p.cover, owner: p.owner }) });
+  const playlistItem = (p) => NavItem("list-music", p.name, { active: v.type === "playlist" && v.id === p.id, onClick: () => go(playlistView(p)) });
   const themeIcon = resolvedTheme() === "dark" ? "sun" : "moon";
   return GlassPanel({ class: "sidebar" },
     h("div", { class: "brand" }, "Rustify"),
@@ -113,25 +213,28 @@ function Sidebar() {
       nav("house", t("Ana Sayfa"), "home"), nav("search", t("Ara"), "search"), nav("library", t("Kitaplık"), "library"),
       NavItem("heart", t("Beğenilen Şarkılar"), { active: v.type === "liked", onClick: () => go({ type: "liked" }) })),
     h("div", { class: "pl-section" },
-      h("button", { class: "pl-head", "aria-expanded": String(open), title: open ? t("Çalma listelerini gizle") : t("Çalma listelerini göster"), onClick: togglePlaylists },
-        Icon("chevron-right", "sm"),
-        h("span", { class: "eyebrow" }, t("Çalma listeleri")),
-        state.playlists.length ? h("span", { class: "count" }, state.playlists.length) : null),
+      h("div", { class: "pl-bar" },
+        h("button", { class: "pl-head", "aria-expanded": String(open), title: open ? t("Çalma listelerini gizle") : t("Çalma listelerini göster"), onClick: togglePlaylists },
+          Icon("chevron-right", "sm"),
+          h("span", { class: "eyebrow" }, t("Çalma listeleri")),
+          state.playlists.length ? h("span", { class: "count" }, state.playlists.length) : null),
+        IconButton("plus", t("Yeni çalma listesi"), { size: "sm", onClick: newPlaylist })),
       open ? h("div", { class: "scroll" }, h("div", { class: "group" }, ...state.playlists.map(playlistItem))) : null),
     cardVisible() ? nowCardEl() : null,
     h("div", { class: "foot" },
-      IconButton("settings", t("Ayarlar"), { size: "sm", on: v.type === "settings", onClick: () => go({ type: "settings" }) }),
+      withBadge(IconButton("settings", state.update ? t("Ayarlar (yeni sürüm var)") : t("Ayarlar"), { size: "sm", on: v.type === "settings", onClick: () => go({ type: "settings" }) }), !!state.update),
       h("button", { class: `who${v.type === "profile" ? " active" : ""}`, title: t("Profilim"), onClick: () => go({ type: "profile" }) }, state.user ?? ""),
       inTauri && IconButton("log-out", t("Çıkış yap"), { size: "sm", onClick: signOut }),
       IconButton(themeIcon, t("Temayı değiştir"), { size: "sm", onClick: toggleTheme })));
 }
 
 /* ---------- Ortak parçalar ---------- */
+const withBadge = (btn, on) => { btn.classList.toggle("has-badge", on); return btn; };
 const Loading = () => h("div", { class: "loading" }, h("div", { class: "spinner" }));
 const ErrorState = (message, retry) => h("div", { class: "state-error" }, h("p", { class: "error", role: "alert" }, message), retry && Button(t("Tekrar dene"), { onClick: retry }));
 const Section = (title, body, action) => h("section", {}, h("div", { class: "section-head" }, h("h2", { class: "h2" }, title), action), body);
 const TrackList = (tracks, context = null) => h("div", { class: "tracklist" },
-  ...tracks.map((tr, i) => TrackRow(rowOf(tr), i + 1, { playing: current()?.id === tr.id, onClick: () => P.playQueue(tracks, i, context), onArtist: openArtist, onQueue: () => queueTrack(tr) })));
+  ...tracks.map((tr, i) => trackRow(tr, i + 1, { onPlay: () => P.playQueue(tracks, i, context) })));
 const Grid = (cls, ...cards) => h("div", { class: `grid ${cls}` }, ...cards);
 
 // Uzun listelerde ilk bölümü göster, gerisi isteğe bağlı: yüzlerce kapak aynı anda bellekte durmasın.
@@ -157,6 +260,50 @@ function Async(load, build) {
     try { box.replaceChildren(build(await load())); }
     catch (e) { box.replaceChildren(ErrorState(e.message, run)); }
   };
+  run();
+  return box;
+}
+
+// Async gibi, ama ekrandayken kendini sessizce tazeleyebilir: veri değişmediyse hiçbir şeye dokunmaz (yanıp sönme/kayma yok),
+// değiştiyse yalnızca bu bölümü yerinde yeniler. build(veri, kutu): kutu.dataset.paged ayarlanırsa (kullanıcı "Daha fazla"
+// dedi) yenileme atlanır ki yüklenen sayfalar ve kaydırma yeri bozulmasın.
+const liveBoxes = new Set();
+function Live(load, build) {
+  const box = h("div", {}, Loading());
+  let sig = null;
+  const run = async () => {
+    box.replaceChildren(Loading());
+    try { const d = await load(); sig = JSON.stringify(d); box.replaceChildren(build(d, box)); }
+    catch (e) { box.replaceChildren(ErrorState(e.message, run)); }
+  };
+  let busy = false;
+  box.style.position = "relative";
+  box.refresh = async () => {
+    if (!box.isConnected || box.dataset.paged || busy) return;
+    busy = true;
+    let next = null;
+    try {
+      const d = await load(); const s = JSON.stringify(d);
+      if (s === sig || !box.isConnected || box.dataset.paged) return;
+      // Yeni görünümü önce görünmez halde, eskisinin üstünde hazırla; kapaklar yüklenip çözülünce tek hamlede değiştir (boş kare/yanıp sönme olmasın).
+      next = build(d, box);
+      const keep = next.style?.cssText ?? "";
+      if (next instanceof HTMLElement) {
+        next.style.cssText = "position:absolute;left:0;right:0;top:0;visibility:hidden;pointer-events:none";
+        box.append(next);
+        const ready = [...next.querySelectorAll("img")].map(async (i) => {
+          if (!(i.complete && i.naturalWidth)) await new Promise((r) => { i.addEventListener("load", r, { once: true }); i.addEventListener("error", r, { once: true }); });
+          try { await i.decode(); } catch { /* çözülemeyen kapak yedeğe düşer */ }
+        });
+        await Promise.race([Promise.all(ready), new Promise((r) => setTimeout(r, 900))]);
+        next.style.cssText = keep;
+      }
+      if (!box.isConnected || box.dataset.paged) { next.remove(); return; }
+      sig = s; box.replaceChildren(next);
+    } catch { next?.remove(); /* sessiz: eldeki görünüm kalır */ }
+    finally { busy = false; }
+  };
+  liveBoxes.add(box);
   run();
   return box;
 }
@@ -197,13 +344,25 @@ function Hero({ cover, alt, eyebrow, title, facts = [], chips = [], actions = []
 function Home() {
   return h("div", { class: "content" },
     h("h1", { class: "h1" }, t("Ana Sayfa")),
-    Async(() => cached("recent", backend.recentlyPlayed), (tracks) => {
+    Live(() => cached("recent", recentTracks), (tracks) => {
       const seen = new Set();
       const albums = tracks.filter((tr) => tr.album.id && !seen.has(tr.album.id) && seen.add(tr.album.id)).slice(0, 12)
         .map((tr) => ({ id: tr.album.id, name: tr.album.name, artist: tr.artists.map((a) => a.name).join(", "), artistId: tr.artists[0]?.id, cover: tr.album.cover }));
       return albums.length ? Section(t("Son çalınanlar"), Grid("", ...albums.map(albumCard))) : h("p", { class: "empty" }, t("Henüz dinleme geçmişin yok."));
     }),
-    Async(() => cached("liked:0", () => backend.savedTracks(0)), (page) =>
+    // Aynı şarkıyı birkaç kez dinlediysen listede bir kez, en son dinlediğin zamana göre görünür.
+    Live(() => cached("recent", recentTracks), (tracks, box) => {
+      const seen = new Set();
+      const songs = tracks.filter((tr) => !seen.has(tr.id) && seen.add(tr.id));
+      if (!songs.length) return h("span");
+      const SHOWN = 8;
+      const list = TrackList(songs.slice(0, SHOWN));
+      if (songs.length <= SHOWN) return Section(t("Son çalınan şarkılar"), list);
+      const more = h("div", { class: "more-wrap" }, Button(t("Tümünü göster ({n})", { n: songs.length }), {
+        onClick: () => { box.dataset.paged = "1"; list.replaceWith(TrackList(songs)); more.remove(); } }));
+      return Section(t("Son çalınan şarkılar"), h("div", {}, list, more));
+    }),
+    Live(() => cached("liked:0", () => backend.savedTracks(0)), (page) =>
       page.items.length ? Section(t("Beğenilen şarkılar"), TrackList(page.items.slice(0, 8))) : h("span")));
 }
 
@@ -401,6 +560,8 @@ function SettingsView() {
   const row = (title, desc, control) => h("div", { class: "set-row" },
     h("div", { class: "set-text" }, h("div", { class: "set-title" }, title), desc ? h("div", { class: "set-desc" }, desc) : null), control);
   const group = (title, ...rows) => h("section", { class: "set-group" }, h("h2", { class: "h2" }, title), h("div", { class: "set-card" }, ...rows));
+  const versionLabel = h("span", {}, "Rustify"), aboutLabel = h("span", {}, "Rustify");
+  backend.appVersion().then((v) => { versionLabel.textContent = aboutLabel.textContent = `Rustify ${v}`; }).catch(() => {});
   // Sistem ayarları Rust tarafında tutulur; gelince bölüm görünür.
   const systemBox = h("div", {});
   backend.systemSettings().then((s) => systemBox.replaceChildren(group(t("Sistem"),
@@ -437,6 +598,7 @@ function SettingsView() {
         h("span", {}, h("kbd", {}, "Ctrl"), " + ", h("kbd", {}, "↑"), " / ", h("kbd", {}, "↓"), t(" ses")),
         h("span", {}, h("kbd", {}, "M"), t(" sessize al")),
         h("span", {}, h("kbd", {}, "F11"), t(" tam ekran")),
+        h("span", {}, h("kbd", {}, "F5"), t(" verileri yenile")),
         h("span", {}, h("kbd", {}, "Esc"), t(" Şu an çalanı kapat"))))),
     systemBox,
     group(t("Veri"),
@@ -444,14 +606,75 @@ function SettingsView() {
     group(t("Hesap"),
       row(t("Bağlı hesap"), state.user ?? "—", null),
       row(t("Çıkış yap"), t("Giriş ekranından Client ID'yi de değiştirebilirsin."), Button(t("Çıkış yap"), { onClick: signOut }))),
+    updateGroup(group, row, versionLabel),
     group(t("Hakkında"),
-      row("Rustify 0.1.0", t("Müzik Spotify'dan gelir. Şarkı sözleri LRCLIB'den, sanatçı tanıtımları Vikipedi'den alınır; bu servislere yalnızca şarkı ve sanatçı adı gönderilir."), null)));
+      row(aboutLabel, t("Müzik Spotify'dan gelir. Şarkı sözleri LRCLIB'den, sanatçı tanıtımları Vikipedi'den alınır; bu servislere yalnızca şarkı ve sanatçı adı gönderilir."), null)));
+}
+
+/* ---------- Güncelleme ---------- */
+// state.update: { version } ya da null. Denetim yalnızca sürüm numarası sorar; kurulum her zaman kullanıcının onayıyla.
+async function checkForUpdate({ silent = false } = {}) {
+  try {
+    const info = await backend.checkUpdate();
+    const was = state.update?.version;
+    state.update = info;
+    if (info && silent && was !== info.version) toast(t("Yeni sürüm var: {v}. Ayarlar'dan güncelleyebilirsin.", { v: info.version }));
+    if (appShown && !trimmed && (!!info) !== (!!was)) refreshSidebar();
+    return info;
+  } catch (e) {
+    if (!silent) throw e;
+    return null;
+  }
+}
+
+async function installUpdate() {
+  const ok = await askConfirm({ title: t("Rustify güncellensin mi?"), confirm: t("Güncelle"),
+    text: t("Rustify {v} indirilip kurulur ve uygulama yeniden başlar. Çalan müzik durur.", { v: state.update?.version ?? "" }) });
+  if (!ok) return false;
+  await backend.installUpdate(); // başarılıysa uygulama kapanıp yeniden açılır
+  return true;
+}
+
+function updateGroup(group, row, versionLabel) {
+  const status = h("span", { class: "set-value" }, state.update ? t("Yeni sürüm: {v}", { v: state.update.version }) : "");
+  const btn = Button(state.update ? t("Şimdi güncelle") : t("Güncellemeleri denetle"), { onClick: async () => {
+    btn.disabled = true;
+    try {
+      if (state.update) {
+        status.textContent = t("İndiriliyor…");
+        if (!(await installUpdate())) status.textContent = t("Yeni sürüm: {v}", { v: state.update.version });
+      } else {
+        status.textContent = t("Denetleniyor…");
+        const info = await checkForUpdate();
+        status.textContent = info ? t("Yeni sürüm: {v}", { v: info.version }) : t("En son sürümdesin.");
+        btn.textContent = info ? t("Şimdi güncelle") : t("Güncellemeleri denetle");
+      }
+    } catch (e) {
+      console.error(e);
+      status.textContent = t("Güncelleme denetlenemedi. İnternet bağlantını kontrol et.");
+    } finally { btn.disabled = false; }
+  } });
+  return group(t("Güncelleme"),
+    row(versionLabel, t("Yeni sürümler GitHub'dan alınır. Her güncelleme imzalıdır; imzası uyuşmayan paket kurulmaz."), h("div", { class: "upd" }, status, btn)),
+    row(t("Açılışta güncellemeleri denetle"), t("Rustify açılırken yeni sürüm olup olmadığına bakar; GitHub'a yalnızca sürüm numarası sorulur. Kurulum her zaman senin onayınla olur."),
+      Toggle({ label: t("Açılışta güncellemeleri denetle"), on: prefs.get("autoUpdate"), onChange: (v) => prefs.set("autoUpdate", v) })));
 }
 
 /* ---------- Liste / albüm ayrıntısı ---------- */
+// "12 şarkı · 48 dk". Liste henüz tam yüklenmediyse (sayfa sayfa gelen uzun listeler) yanlış bir süre göstermemek için yalnızca sayı.
+function totalsText(count, ms, partial) {
+  const n = t("{n} şarkı", { n: count.toLocaleString(locale()) });
+  if (partial) return n;
+  const mins = Math.round(ms / 60000);
+  return `${n} · ${mins >= 60 ? t("{h} sa {m} dk", { h: Math.floor(mins / 60), m: mins % 60 }) : t("{m} dk", { m: Math.max(mins, 1) })}`;
+}
+
 // loadPage(offset) -> { items, hasMore }. İlk sayfa hemen gösterilir, gerisi "Daha fazla" ile gelir.
-function Detail({ title, subtitle, cover, kind, loadPage, context = null, onSubtitle }) {
-  const body = Async(() => loadPage(0), (first) => {
+// playlist: çalma listesi görünümüyse kendisi (düzenleme yetkisi ve "…" menüsü için). album: { id, uri } (albüm kalbi için).
+function Detail({ title, subtitle, cover, kind, loadPage, context = null, onSubtitle, playlist = null, album = null }) {
+  const source = canEdit(playlist) ? { playlistId: playlist.id } : null;
+  const stats = h("div", { class: "sub stats" });
+  const body = Live(() => loadPage(0), (first, box) => {
     if (!first.items.length) return h("p", { class: "empty" }, t("Bu listede gösterilebilecek parça yok."));
     const list = h("div", { class: "tracklist" });
     const wrap = h("div", {}, list);
@@ -459,12 +682,14 @@ function Detail({ title, subtitle, cover, kind, loadPage, context = null, onSubt
     const add = (page) => {
       const base = loaded.length;
       loaded.push(...page.items);
-      list.append(...page.items.map((tr, i) => TrackRow(rowOf(tr), base + i + 1, {
-        playing: current()?.id === tr.id, onClick: () => P.playQueue(loaded, base + i, context), onArtist: openArtist, onQueue: () => queueTrack(tr) })));
+      // Şarkı sayısı Spotify'ın verdiği toplamdan; süre yüklenen parçalardan (liste tam yüklenmediyse "+" ile).
+      stats.textContent = totalsText(Math.max(first.total ?? 0, loaded.length), loaded.reduce((s, x) => s + (x.durationMs || 0), 0), page.hasMore);
+      list.append(...page.items.map((tr, i) => trackRow(tr, base + i + 1, { onPlay: () => P.playQueue(loaded, base + i, context), source })));
       wrap.querySelector(".more-wrap")?.remove();
       if (page.hasMore) {
         const btn = Button(t("Daha fazla"), { onClick: async () => {
           btn.disabled = true;
+          box.dataset.paged = "1";
           try { add(await loadPage(loaded.length)); } catch (e) { btn.disabled = false; toast(e.message); }
         } });
         wrap.append(h("div", { class: "more-wrap" }, btn));
@@ -473,12 +698,52 @@ function Detail({ title, subtitle, cover, kind, loadPage, context = null, onSubt
     add(first);
     return wrap;
   });
+  const heading = h("h1", { class: "h1" }, title);
+  const actions = [];
+  if (album) actions.push(lib.LikeButton(album, { onError: (e) => toast(e.message) }));
+  if (playlist && state.meId && playlist.ownerId === state.meId) {
+    actions.push(IconButton("ellipsis", t("Diğer"), { onClick: (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      openMenu(r.left, r.bottom + 4, [
+        { label: t("Yeniden adlandır"), icon: "pencil", onClick: () => renamePlaylist(playlist, heading) },
+        { label: t("Çalma listesini sil"), icon: "trash-2", danger: true, onClick: () => deletePlaylist(playlist) },
+      ]);
+    } }));
+  }
   return h("div", { class: "content" },
     BackButton(),
     h("div", { class: "detail-head" }, coverOf(cover, title),
-      h("div", { class: "meta-col" }, h("div", { class: "eyebrow" }, kind), h("h1", { class: "h1" }, title),
-        subtitle && (onSubtitle ? h("button", { class: "sub link-sub", onClick: onSubtitle }, subtitle) : h("div", { class: "sub" }, subtitle)))),
+      h("div", { class: "meta-col" }, h("div", { class: "eyebrow" }, kind), heading,
+        subtitle && (onSubtitle ? h("button", { class: "sub link-sub", onClick: onSubtitle }, subtitle) : h("div", { class: "sub" }, subtitle)),
+        stats,
+        actions.length ? h("div", { class: "actions" }, ...actions) : null)),
     body);
+}
+
+async function renamePlaylist(p, heading) {
+  const name = await askText({ title: t("Yeniden adlandır"), label: t("Çalma listesi adı"), value: p.name, confirm: t("Kaydet") });
+  if (!name || name === p.name) return;
+  try {
+    await backend.playlistRename(p.id, name);
+    heading.textContent = name;
+    p.name = name; state.view.name = name;
+    state.playlists = state.playlists.map((x) => (x.id === p.id ? { ...x, name } : x));
+    cache.delete("playlists");
+    refreshSidebar();
+  } catch (e) { toast(e.message); }
+}
+
+async function deletePlaylist(p) {
+  const ok = await askConfirm({ title: t("Çalma listesi silinsin mi?"), confirm: t("Sil"), danger: true,
+    text: t("“{name}” kitaplığından kaldırılır. İstersen Spotify hesap sayfandan geri getirebilirsin.", { name: p.name }) });
+  if (!ok) return;
+  try {
+    await backend.librarySet([`spotify:playlist:${p.id}`], false);
+    state.playlists = state.playlists.filter((x) => x.id !== p.id);
+    cache.delete("playlists"); dropPlaylistCache(p.id);
+    toast(t("“{name}” silindi.", { name: p.name }));
+    go({ type: "home" });
+  } catch (e) { toast(e.message); }
 }
 
 const FORBIDDEN = () => t("Spotify, başkalarına ait ve Spotify'ın kendi çalma listelerinin içeriğini bu tür uygulamalara kapattı. Yalnızca sahibi veya ortağı olduğun listeler açılır.");
@@ -493,12 +758,12 @@ function Content() {
     case "settings": return SettingsView();
     case "liked":
       return Detail({ title: t("Beğenilen Şarkılar"), subtitle: state.user, cover: LikedCover(), kind: t("Çalma listesi"),
-        loadPage: (o) => cached(`liked:${o}`, () => backend.savedTracks(o)) });
+        loadPage: async (o) => { const page = await cached(`liked:${o}`, () => backend.savedTracks(o)); lib.markSaved(page.items); return page; } });
     case "playlist":
-      return Detail({ title: v.name, subtitle: v.owner, cover: v.cover, kind: t("Çalma listesi"), context: { uri: `spotify:playlist:${v.id}` },
+      return Detail({ title: v.name, subtitle: v.owner, cover: v.cover, kind: t("Çalma listesi"), context: { uri: `spotify:playlist:${v.id}` }, playlist: v,
         loadPage: (o) => cached(`pl:${v.id}:${o}`, () => backend.playlistItems(v.id, o).catch((e) => { throw new Error(/403|izin|permission|access/i.test(e.message) ? FORBIDDEN() : e.message); })) });
     case "album":
-      return Detail({ title: v.name, subtitle: v.artist, cover: v.cover, kind: t("Albüm"), context: { uri: `spotify:album:${v.id}` },
+      return Detail({ title: v.name, subtitle: v.artist, cover: v.cover, kind: t("Albüm"), context: { uri: `spotify:album:${v.id}` }, album: { id: v.id, uri: `spotify:album:${v.id}` },
         onSubtitle: v.artistId ? () => openArtist({ id: v.artistId, name: v.artist }) : null,
         loadPage: async (o) => (o ? { items: [], hasMore: false } : { items: await cached(`al:${v.id}`, () => backend.albumTracks(v)), hasMore: false }) });
     default: return Home();
@@ -529,8 +794,31 @@ function applyGlow() { document.documentElement.dataset.glow = prefs.get("glow")
 prefs.onChange((key) => { if (key === "glow") applyGlow(); });
 
 // Şarkı ya da oynat/duraklat durumu değişince kart yenilenir (yalnızca görünürken).
+let lastUri = null, recentTimer = 0;
+// Yerel geçmiş: bir parça 2 sn çaldıysa (bu bilgisayarda ya da izlediğimiz başka cihazda) geçmişe yazılır; Spotify'ın
+// geç/hiç yazmadığı durumlarda (hızlı geçişler hariç) "son çalınanlar" yine de doğru olsun. Tepsideyken de kaydeder.
+let listenTimer = 0, listenUri = null, recordedUri = null;
+function trackListening() {
+  const tr = P.player.track;
+  if (!P.player.playing || !tr) { clearTimeout(listenTimer); listenUri = null; return; }
+  if (tr.uri === recordedUri || tr.uri === listenUri) return;
+  clearTimeout(listenTimer);
+  listenUri = tr.uri;
+  listenTimer = setTimeout(() => {
+    const now = P.player.track;
+    if (!P.player.playing || now?.uri !== listenUri) return;
+    history.record(now); recordedUri = listenUri;
+    cache.delete("recent"); refreshLive({ lists: false });
+  }, 2_000);
+}
+
 P.subscribe((kind) => {
-  if (kind !== "track" || !appShown || trimmed) return;
+  if (kind !== "track") return;
+  if (appShown) trackListening();
+  if (!appShown || trimmed) return;
+  // Şarkı değişince bitenin "son çalınanlar"a düşmesi için kısa bir süre sonra canlı bölümleri tazele.
+  const uri = P.player.track?.uri ?? null;
+  if (uri !== lastUri) { lastUri = uri; clearTimeout(recentTimer); recentTimer = setTimeout(() => refreshLive({ lists: false }), 3000); }
   const shown = document.querySelector(".np-card");
   if (cardVisible() !== !!shown) refreshSidebar(); else if (shown) nowCardEl();
 });
@@ -568,20 +856,81 @@ async function showApp(status) {
   appShown = true;
   renderShell();
   backend.setTrayLanguage(lang());
-  // Ad girişte alınamadıysa (geçici ağ/sınır hatası) profilden tamamla.
-  if (!state.user) cached("profile", backend.profile).then((me) => { state.user = me.name; refreshSidebar(); }).catch(() => {});
+  // Kullanıcı kimliği (düzenleyebildiğin listeleri ayırt etmek için); ad girişte alınamadıysa (geçici ağ/sınır hatası) buradan tamamlanır.
+  cached("profile", backend.profile).then((me) => {
+    state.meId = me.id;
+    if (!state.user) state.user = me.name;
+    refreshSidebar();
+    if (state.view.type === "playlist") renderShell(); // düzenleme yetkisi şimdi belli oldu
+  }).catch(() => {});
   backend.windowVisible().then((visible) => { if (!visible) trimView(); }).catch(() => {}); // Windows açılışında tepside başladıysa
   P.autoConnect().then(P.startRemoteSync).catch((e) => toast(e.message)); // oynatıcıyı arka planda hazırla; başka cihazda çalanı izle
+  scheduleUpdateChecks();
   try { state.playlists = await cached("playlists", loadPlaylists); refreshSidebar(); } catch { /* kenar çubuğu listesiz kalır */ }
+}
+
+// Açılıştan kısa süre sonra ve sonra 6 saatte bir sessizce sürüm sorar (ayar kapalıysa hiç sormaz).
+let updateTimers = false;
+function scheduleUpdateChecks() {
+  if (updateTimers) return;
+  updateTimers = true;
+  const run = () => { if (prefs.get("autoUpdate")) checkForUpdate({ silent: true }); };
+  setTimeout(run, 8000);
+  setInterval(run, 6 * 60 * 60 * 1000);
 }
 
 async function signOut() {
   try { await backend.logout(); } catch { /* sessizce geç */ }
   appShown = false; trimmed = false;
-  cache.clear(); likedPromise = null; state.playlists = []; state.view = { type: "home" }; state.back = [];
+  cache.clear(); likedPromise = null; lib.reset(); history.clear(); recordedUri = null; state.meId = null; state.playlists = []; state.view = { type: "home" }; state.back = [];
   P.reset(); // mini çubuk ve "Şu an çalan" kendiliğinden kapanır
   boot();
 }
+
+// Bir şarkı beğenilince/vazgeçilince "Beğenilen Şarkılar" önbelleği eskir: bir sonraki açılışta yeniden okunur.
+document.addEventListener("rustify:saved-changed", () => {
+  for (const k of [...cache.keys()]) if (k.startsWith("liked:")) cache.delete(k);
+  likedPromise = null;
+});
+
+/* ---------- Canlı veri: arka planda sessizce tazele ---------- */
+// Başka yerde (telefon, resmi uygulama) çaldığın ya da listene eklediğin şeyler birkaç saniye içinde kendiliğinden görünür.
+// Sayfa yeniden çizilmez: açık ekrandaki canlı bölümler (Live) veriyi arka planda çeker, yalnızca değişen bölümü yerinde günceller.
+let refreshing = false;
+async function refreshLive({ lists = true } = {}) {
+  if (!appShown || trimmed || refreshing || document.querySelector(".menu, .modal")) return;
+  refreshing = true;
+  try {
+    likedPromise = null;
+    for (const k of [...cache.keys()]) if (LIVE.test(k) && (lists || !k.startsWith("playlists"))) cache.delete(k);
+    if (lists) {
+      try {
+        const fresh = await cached("playlists", loadPlaylists);
+        if (fresh.map((p) => p.id + p.name).join() !== state.playlists.map((p) => p.id + p.name).join()) { state.playlists = fresh; refreshSidebar(); }
+      } catch { /* kenar çubuğu eski haliyle kalır */ }
+    }
+    for (const box of [...liveBoxes]) { if (box.isConnected) box.refresh(); else liveBoxes.delete(box); }
+  } finally { refreshing = false; }
+}
+
+// Pencere açık ve öndeyken 8 sn'de bir (çalma listeleri listesi her 4. turda); arka plandayken hiç harcama yok.
+let tick = 0;
+setInterval(() => { if (document.hasFocus() && !document.hidden) refreshLive({ lists: ++tick % 4 === 0 }); }, 8000);
+let blurredAt = 0;
+window.addEventListener("blur", () => { blurredAt = Date.now(); });
+window.addEventListener("focus", () => { if (blurredAt && Date.now() - blurredAt > 5000) refreshLive(); });
+document.addEventListener("keydown", (e) => {
+  // F5 / Ctrl+R sayfayı baştan yüklemesin (giriş durumu sıfırlanırdı); yalnızca verileri tazelesin.
+  if (e.key === "F5" || (e.ctrlKey && (e.key === "r" || e.key === "R"))) { e.preventDefault(); refreshLive(); }
+});
+
+// Spotify oturumu geri aldıysa ya da süresi dolduysa her istek aynı hatayı vermesin: giriş ekranına dön.
+window.addEventListener("rustify:session-expired", () => {
+  if (!appShown) return;
+  appShown = false; // aynı anda gelen diğer hata bildirimleri ikinci kez çıkış yaptırmasın
+  signOut();
+  toast(t("Oturum süresi doldu. Yeniden giriş yap."));
+});
 
 async function boot() {
   if (!inTauri) { document.getElementById("root").replaceChildren(h("p", { class: "empty", style: "padding:32px" }, t("Rustify'ı masaüstü uygulaması olarak aç."))); return; }

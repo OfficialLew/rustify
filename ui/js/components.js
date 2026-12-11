@@ -54,7 +54,8 @@ export function smallCover(url) {
 
 // Kapak yoksa ya da yüklenemezse: yuvarlak kapaklarda (sanatçı) baş harfler, diğerlerinde nota simgesi.
 // small: küçük yuva (liste satırı); 64 px'lik sürümü yükler.
-export function Cover(src, { round = false, alt = "", small = false } = {}) {
+const shownCovers = new Set();
+export function Cover(src,{ round = false, alt = "", small = false } = {}) {
   const img = h("img", { alt, decoding: "async", draggable: "false" });
   const box = h("div", { class: `cover${round ? " round" : ""}` }, img);
   const fallback = () => {
@@ -64,7 +65,9 @@ export function Cover(src, { round = false, alt = "", small = false } = {}) {
   };
   box._load = () => {
     const url = small ? smallCover(src) : src;
-    img.onload = () => img.classList.add("loaded");
+    // Daha önce gösterilmiş kapak (liste sessizce yenilenirken yeniden kurulur): belirme animasyonu olmadan hemen görünsün.
+    if (shownCovers.has(url)) img.classList.add("instant");
+    img.onload = () => { shownCovers.add(url); img.classList.add("loaded"); };
     img.onerror = () => { if (url !== src) { img.onerror = fallback; img.src = src; } else fallback(); };
     img.src = url;
   };
@@ -98,9 +101,19 @@ export const fmtTime = (ms) => {
 };
 
 // track.artists: [{ id, name }]. onArtist(artist) verilirse isimler tıklanabilir olur.
-export const TrackRow = (track, index, { playing = false, onClick, onArtist, onQueue } = {}) =>
+// like: hazır kalp düğmesi (library.js). onMenu(x, y): sağ tık / "…" düğmesi / Menü tuşu ile menüyü açar.
+export const TrackRow = (track, index, { playing = false, onClick, onArtist, onQueue, like, onMenu } = {}) =>
   h("div", { class: `row${playing ? " playing" : ""}`, "data-id": track.id, role: "button", tabindex: "0", onClick,
-      onKeydown: (e) => { if (e.key === "Enter") onClick?.(e); } },
+      onContextmenu: onMenu && ((e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }),
+      onKeydown: (e) => {
+        if (e.target !== e.currentTarget) return; // satırın içindeki düğmeler kendi tuşlarını yönetir
+        if (e.key === "Enter") onClick?.(e);
+        else if (onMenu && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+          e.preventDefault();
+          const r = e.currentTarget.getBoundingClientRect();
+          onMenu(r.left + 120, r.top + r.height / 2);
+        }
+      } },
     h("div", { class: "idx" }, index),
     Cover(track.cover, { alt: "", small: true }),
     h("div", { class: "name" }, track.title),
@@ -110,10 +123,113 @@ export const TrackRow = (track, index, { playing = false, onClick, onArtist, onQ
         ? h("span", { class: "artist-link", onClick: (e) => { e.stopPropagation(); onArtist(a); } }, a.name)
         : a.name,
     ])),
+    like ?? h("span"),
     onQueue
       ? h("button", { class: "ibtn sm q", title: t("Sıraya ekle"), "aria-label": t("Sıraya ekle"), onClick: (e) => { e.stopPropagation(); onQueue(); } }, Icon("list-plus", "sm"))
       : h("span"),
+    onMenu
+      ? h("button", { class: "ibtn sm more", title: t("Diğer"), "aria-label": t("Diğer"), "aria-haspopup": "menu",
+          onClick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right - 4, r.bottom + 2); } }, Icon("ellipsis", "sm"))
+      : h("span"),
     h("div", { class: "dur" }, fmtTime(track.durationMs)));
+
+/* ---------- Menü (sağ tık / "…") ---------- */
+// items: { label, icon?, onClick?, danger?, disabled?, submenu?: () => items[] } | { header } | { separator: true }
+// "submenu" aynı kutuda yeni bir sayfa açar (geri düğmesiyle dönülür).
+let menuEl = null;
+let menuOff = null;
+
+export function closeMenu() {
+  menuOff?.(); menuOff = null;
+  menuEl?.remove(); menuEl = null;
+}
+
+export function openMenu(x, y, items) {
+  closeMenu();
+  const el = GlassPanel({ class: "menu raised", role: "menu" });
+  const stack = [];
+  const place = () => {
+    const r = el.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8));
+    const top = y + r.height > window.innerHeight - 8 ? Math.max(8, y - r.height) : y;
+    el.style.left = `${left}px`; el.style.top = `${top}px`;
+  };
+  const render = (list, title) => {
+    el.replaceChildren(...[
+      title ? h("button", { class: "mi back", role: "menuitem", onClick: () => { const p = stack.pop(); render(p.list, p.title); } }, Icon("chevron-left", "sm"), h("span", { class: "lbl" }, title)) : null,
+      ...list.map((item) => {
+        if (item.separator) return h("div", { class: "sep", role: "separator" });
+        if (item.header) return h("div", { class: "mhead" }, item.header);
+        return h("button", { class: `mi${item.danger ? " danger" : ""}`, role: "menuitem", disabled: item.disabled,
+            onClick: () => {
+              if (item.submenu) { stack.push({ list, title }); render(item.submenu(), item.label); return; }
+              closeMenu(); item.onClick?.();
+            } },
+          item.icon ? Icon(item.icon, "sm") : h("span", { class: "ph" }),
+          h("span", { class: "lbl" }, item.label),
+          item.submenu ? Icon("chevron-right", "sm") : null);
+      })].filter(Boolean));
+    place();
+    el.querySelector(".mi:not(:disabled)")?.focus({ preventScroll: true });
+  };
+  el.style.visibility = "hidden";
+  menuEl = el;
+  document.body.append(el);
+  render(items);
+  el.style.visibility = "";
+
+  const away = (e) => { if (!el.contains(e.target)) closeMenu(); };
+  const key = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+    const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!move && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault(); e.stopPropagation();
+    const btns = [...el.querySelectorAll(".mi:not(:disabled)")];
+    if (!btns.length) return;
+    const i = btns.indexOf(document.activeElement);
+    const next = e.key === "Home" ? 0 : e.key === "End" ? btns.length - 1 : (i + move + btns.length) % btns.length;
+    btns[next].focus();
+  };
+  const dismiss = () => closeMenu();
+  document.addEventListener("pointerdown", away, true);
+  document.addEventListener("keydown", key, true);
+  window.addEventListener("blur", dismiss);
+  window.addEventListener("resize", dismiss);
+  document.addEventListener("scroll", dismiss, true);
+  menuOff = () => {
+    document.removeEventListener("pointerdown", away, true);
+    document.removeEventListener("keydown", key, true);
+    window.removeEventListener("blur", dismiss);
+    window.removeEventListener("resize", dismiss);
+    document.removeEventListener("scroll", dismiss, true);
+  };
+}
+
+/* ---------- Küçük pencereler: ad sor / onay iste ---------- */
+function dialog({ title, text, input, confirm, danger = false }) {
+  return new Promise((resolve) => {
+    const field = input ? h("input", { type: "text", value: input.value ?? "", maxlength: "100", spellcheck: "false", "aria-label": input.label ?? title }) : null;
+    const done = (v) => { document.removeEventListener("keydown", onKey, true); back.remove(); resolve(v); };
+    const ok = h("button", { class: `btn primary${danger ? " danger" : ""}`, onClick: () => done(field ? field.value.trim() || null : true) }, confirm);
+    const back = h("div", { class: "modal-back", onClick: (e) => { if (e.target === back) done(field ? null : false); } },
+      GlassPanel({ class: "modal raised", role: "dialog", "aria-modal": "true", "aria-label": title },
+        h("h2", { class: "h2" }, title), text ? h("p", { class: "modal-text" }, text) : null, field,
+        h("div", { class: "modal-actions" }, Button(t("Vazgeç"), { onClick: () => done(field ? null : false) }), ok)));
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(field ? null : false); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); ok.click(); }
+      else if (!field && e.key.length === 1) e.stopPropagation(); // onay penceresinde arkadaki kısayollar (M, boşluk...) çalışmasın
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(back);
+    (field ?? ok).focus(); field?.select();
+  });
+}
+
+/** Bir ad sorar. Vazgeçilirse ya da boş bırakılırsa null döner. */
+export const askText = ({ title, label, value = "", confirm = t("Tamam") }) => dialog({ title, input: { label, value }, confirm });
+/** Evet/hayır sorar. */
+export const askConfirm = ({ title, text, confirm, danger = false }) => dialog({ title, text, confirm, danger });
 
 // Açma/kapama anahtarı. onChange(yeniDeğer)
 export function Toggle({ on = false, label, onChange } = {}) {

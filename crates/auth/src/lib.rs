@@ -11,6 +11,7 @@ pub use store::Tokens;
 
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Spotify panelinde birebir bu adres kayıtlı olmalı.
@@ -60,9 +61,40 @@ fn percent_encode(s: &str) -> String {
     out
 }
 
-fn token_request(form: &[(&str, &str)]) -> Result<TokenResponse, AuthError> {
-    let mut resp = ureq::post(TOKEN_URL).send_form(form.iter().copied()).map_err(|e| AuthError::Network(e.to_string()))?;
-    resp.body_mut().read_json::<TokenResponse>().map_err(|e| AuthError::Network(e.to_string()))
+/// Anahtar uç noktasının reddettiği isteği, kullanıcıya gösterilebilecek bir hataya çevirir.
+/// `refreshing`: istek bir yenileme (true) mi, ilk giriş kod değişimi (false) mi.
+fn token_error(status: u16, body: &str, refreshing: bool) -> AuthError {
+    let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let code = v["error"].as_str().unwrap_or("");
+    match (status, code) {
+        // Yenileme anahtarı geçersiz/iptal: bir daha denemenin anlamı yok.
+        (400, "invalid_grant") if refreshing => AuthError::SessionExpired,
+        (400, "invalid_grant") => AuthError::Network("Spotify giriş kodunu kabul etmedi. Girişi yeniden başlat.".into()),
+        (400 | 401, "invalid_client") => AuthError::Network("Spotify bu Client ID'yi tanımıyor. Anahtarı kontrol et.".into()),
+        (500..=599, _) => AuthError::Network(format!("Spotify şu an yanıt vermiyor (HTTP {status}). Biraz sonra tekrar dene.")),
+        _ => {
+            let why = v["error_description"].as_str().filter(|s| !s.is_empty()).or(Some(code).filter(|s| !s.is_empty()));
+            AuthError::Network(match why {
+                Some(w) => format!("Spotify isteği reddetti (HTTP {status}: {w})."),
+                None => format!("Spotify isteği reddetti (HTTP {status})."),
+            })
+        }
+    }
+}
+
+fn token_request(form: &[(&str, &str)], refreshing: bool) -> Result<TokenResponse, AuthError> {
+    let mut resp = ureq::post(TOKEN_URL)
+        .config()
+        .http_status_as_error(false)
+        .build()
+        .send_form(form.iter().copied())
+        .map_err(|e| AuthError::Network(e.to_string()))?;
+    let status = resp.status().as_u16();
+    if (200..300).contains(&status) {
+        return resp.body_mut().read_json::<TokenResponse>().map_err(|e| AuthError::Network(e.to_string()));
+    }
+    let body = resp.body_mut().read_to_string().unwrap_or_default();
+    Err(token_error(status, &body, refreshing))
 }
 
 /// Genel PKCE akışı: tarayıcıyı açıp onayı bekler, erişim + yenileme anahtarını döndürür.
@@ -87,13 +119,16 @@ fn authorize(client_id: &str, redirect_uri: &str, scopes: &str, open: impl FnOnc
     open(&url);
 
     let code = callback::wait_for_code(listener, &state, &route)?;
-    token_request(&[
-        ("grant_type", "authorization_code"),
-        ("code", &code),
-        ("redirect_uri", redirect_uri),
-        ("client_id", client_id),
-        ("code_verifier", &verifier),
-    ])
+    token_request(
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("redirect_uri", redirect_uri),
+            ("client_id", client_id),
+            ("code_verifier", &verifier),
+        ],
+        false,
+    )
 }
 
 /// Web API girişi (kullanıcının kendi Client ID'si). Token'lar Credential Manager'a yazılır.
@@ -107,13 +142,41 @@ pub fn login(client_id: &str, open: impl FnOnce(&str)) -> Result<(), AuthError> 
     store::save(&Tokens { access: t.access_token, refresh, expires_at: now() + t.expires_in, scope })
 }
 
+/// Yenilemeler tek tek yapılır. Spotify her yenilemede yeni bir yenileme anahtarı verip eskisini
+/// geçersiz kılabildiğinden, aynı anda iki istek yenilemeye kalkarsa ikincisi 400 alırdı.
+static REFRESH_LOCK: Mutex<()> = Mutex::new(());
+
 /// Geçerli erişim anahtarını döndürür; süresi dolmak üzereyse yeniler.
 pub fn access_token(client_id: &str) -> Result<String, AuthError> {
     let tokens = store::load()?.ok_or(AuthError::NotLoggedIn)?;
     if tokens.expires_at > now() + 60 {
         return Ok(tokens.access);
     }
-    let t = token_request(&[("grant_type", "refresh_token"), ("refresh_token", &tokens.refresh), ("client_id", client_id)])?;
+    refresh(client_id, None)
+}
+
+/// Spotify bir erişim anahtarını reddettiyse (HTTP 401) yeni bir tane alır.
+/// Başka bir istek anahtarı zaten yenilediyse yeniden yenilemez, onun sonucunu kullanır.
+pub fn renew_after_rejection(client_id: &str, rejected: &str) -> Result<String, AuthError> {
+    refresh(client_id, Some(rejected))
+}
+
+fn refresh(client_id: &str, rejected: Option<&str>) -> Result<String, AuthError> {
+    let _guard = REFRESH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // Kilidi beklerken başka bir istek yenilemiş olabilir: diskteki en güncel kaydı oku.
+    let tokens = store::load()?.ok_or(AuthError::NotLoggedIn)?;
+    let fresh_enough = tokens.expires_at > now() + 60;
+    if fresh_enough && rejected.is_none_or(|r| r != tokens.access) {
+        return Ok(tokens.access);
+    }
+    let t = match token_request(&[("grant_type", "refresh_token"), ("refresh_token", &tokens.refresh), ("client_id", client_id)], true) {
+        Ok(t) => t,
+        Err(AuthError::SessionExpired) => {
+            let _ = store::clear(); // geçersiz kayıt kalmasın: bir sonraki açılışta giriş ekranı gelir
+            return Err(AuthError::SessionExpired);
+        }
+        Err(e) => return Err(e),
+    };
     let new = Tokens {
         access: t.access_token,
         refresh: t.refresh_token.unwrap_or(tokens.refresh),
@@ -141,6 +204,23 @@ pub fn logout() -> Result<(), AuthError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn revoked_refresh_token_means_session_expired() {
+        let body = r#"{"error":"invalid_grant","error_description":"Refresh token revoked"}"#;
+        assert!(matches!(token_error(400, body, true), AuthError::SessionExpired));
+        // İlk girişte aynı yanıt "oturum bitti" değil, girişi yeniden başlatma uyarısıdır.
+        assert!(matches!(token_error(400, body, false), AuthError::Network(_)));
+    }
+
+    #[test]
+    fn token_errors_are_readable() {
+        let text = |e: AuthError| e.to_string();
+        assert!(text(token_error(400, r#"{"error":"invalid_client"}"#, true)).contains("Client ID"));
+        assert!(text(token_error(503, "<html>", true)).contains("503"));
+        assert!(text(token_error(400, r#"{"error":"invalid_request","error_description":"Missing parameter"}"#, true)).contains("Missing parameter"));
+        assert!(text(token_error(418, "", true)).contains("418")); // gövde JSON değilse de çökmez
+    }
 
     #[test]
     fn required_scopes_detected() {

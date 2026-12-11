@@ -96,7 +96,9 @@ let remote = null;
 let pollTimer = null;
 let polling = false;
 let volTimer = null;
-const POLL_MS = 5000;
+// Pencere öndeyken 2 sn'de bir, arkadayken 8 sn'de bir. Spotify hata verirse (ör. çok sık istek) kısa süre yavaşlar.
+const POLL_FAST = 2000, POLL_SLOW = 8000, POLL_BACKOFF = 15000;
+let pollFailed = false;
 
 const target = () => remote?.id ?? deviceId;
 
@@ -115,6 +117,7 @@ function applyRemote(s) {
 async function pollRemote() {
   if (polling || !deviceId) return;
   polling = true;
+  pollFailed = false;
   try {
     const s = await call("playback_state");
     if (s && s.device.id !== deviceId) { applyRemote(s); return; }
@@ -123,14 +126,25 @@ async function pollRemote() {
       if (!s) { player.playing = false; stopTicker(); }
       lastSig = ""; emit("track");
     }
-  } catch { /* geçici ağ/Spotify hatası: bir sonraki yoklamada tekrar denenir */ }
+  } catch { pollFailed = true; /* geçici ağ/Spotify hatası: sonraki yoklamada tekrar denenir */ }
   finally { polling = false; }
 }
 
 /** Bu bilgisayar boştayken ya da çalma başka cihazdayken durumu birkaç saniyede bir günceller. */
+let syncGen = 0, focusBound = false;
 export function startRemoteSync() {
   if (pollTimer) return;
-  pollTimer = setInterval(() => { if (remote || !player.playing) pollRemote(); }, POLL_MS);
+  const gen = ++syncGen; // reset() bunu artırır: eski döngü (çıkış/yeniden giriş sırasında) kendiliğinden durur
+  const next = () => {
+    const ms = pollFailed ? POLL_BACKOFF : document.hasFocus() && !document.hidden ? POLL_FAST : POLL_SLOW;
+    pollTimer = setTimeout(async () => {
+      if (remote || !player.playing) await pollRemote();
+      if (gen === syncGen) next();
+    }, ms);
+  };
+  // Pencereye dönülünce beklemeden yokla: telefondaki şarkı hemen görünsün.
+  if (!focusBound) { focusBound = true; window.addEventListener("focus", () => { if (pollTimer && (remote || !player.playing)) pollRemote(); }); }
+  next();
   pollRemote();
 }
 
@@ -343,7 +357,7 @@ export async function addToQueue(track) {
 export function reset() {
   try { sdk?.disconnect(); } catch { /* yok say */ }
   sdk = null; deviceId = null; readyPromise = null; stopTicker();
-  clearInterval(pollTimer); pollTimer = null; remote = null;
+  clearTimeout(pollTimer); pollTimer = null; syncGen++; remote = null;
   Object.assign(player, { ready: false, playing: false, loading: false, positionMs: 0, track: null, remote: null, free: false });
   lastSig = "";
   emit("track");

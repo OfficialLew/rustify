@@ -3,6 +3,7 @@
 mod config;
 mod media;
 mod system;
+mod update;
 
 use config::ConfigStore;
 use serde::Serialize;
@@ -32,12 +33,19 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 async fn api<T, F>(cfg: &ConfigStore, f: F) -> Result<T, String>
 where
     T: Send + 'static,
-    F: FnOnce(&str) -> Result<T, rustify_api::ApiError> + Send + 'static,
+    F: Fn(&str) -> Result<T, rustify_api::ApiError> + Send + 'static,
 {
     let client_id = cfg.client_id();
     tauri::async_runtime::spawn_blocking(move || {
         let token = rustify_auth::access_token(&client_id).map_err(|e| e.to_string())?;
-        f(&token).map_err(|e| e.to_string())
+        match f(&token) {
+            // Spotify anahtarı reddetti (süresi dolmadan iptal edilmiş olabilir): bir kez yenileyip tekrar dene.
+            Err(rustify_api::ApiError::Unauthorized) => {
+                let fresh = rustify_auth::renew_after_rejection(&client_id, &token).map_err(|e| e.to_string())?;
+                f(&fresh).map_err(|e| e.to_string())
+            }
+            other => other.map_err(|e| e.to_string()),
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -141,7 +149,7 @@ async fn playlist_items(cfg: State<'_, ConfigStore>, id: String, offset: u32) ->
 }
 
 #[tauri::command]
-async fn recently_played(cfg: State<'_, ConfigStore>) -> Result<Vec<rustify_api::Track>, String> {
+async fn recently_played(cfg: State<'_, ConfigStore>) -> Result<Vec<rustify_api::PlayedTrack>, String> {
     api(&cfg, rustify_api::recently_played).await
 }
 
@@ -190,7 +198,7 @@ async fn add_to_queue(cfg: State<'_, ConfigStore>, device_id: String, uri: Strin
 /// Şarkı sözü (LRCLIB). Bulunamazsa `null`. Servise yalnızca sanatçı/şarkı/albüm adı ve süre gider.
 #[tauri::command]
 async fn lyrics(artist: String, title: String, album: String, duration_ms: u64) -> Result<Option<rustify_api::Lyrics>, String> {
-    blocking(move || rustify_api::fetch_lyrics(&artist, &title, &album, duration_ms / 1000)).await
+    blocking(move || rustify_api::fetch_lyrics(&artist, &title, &album, duration_ms / 1000)).await?
 }
 
 /// Sanatçı tanıtım yazısı (Vikipedi). Güvenilir eşleşme yoksa `null`.
@@ -256,11 +264,46 @@ async fn web_repeat(cfg: State<'_, ConfigStore>, device_id: String, state: Strin
     api(&cfg, move |t| rustify_api::set_repeat(t, &device_id, &state)).await
 }
 
+/* ---------- Kitaplık ve çalma listesi düzenleme ---------- */
+
+/// Şarkı/albüm kitaplığa kaydedilir (`saved` = true) ya da kitaplıktan çıkarılır.
+#[tauri::command]
+async fn library_set(cfg: State<'_, ConfigStore>, uris: Vec<String>, saved: bool) -> Result<(), String> {
+    api(&cfg, move |t| rustify_api::library_set(t, &uris, saved)).await
+}
+
+/// Her bağlantı kitaplıkta kayıtlı mı? Sonuç girişle aynı sırada.
+#[tauri::command]
+async fn library_contains(cfg: State<'_, ConfigStore>, uris: Vec<String>) -> Result<Vec<bool>, String> {
+    api(&cfg, move |t| rustify_api::library_contains(t, &uris)).await
+}
+
+#[tauri::command]
+async fn playlist_add(cfg: State<'_, ConfigStore>, id: String, uris: Vec<String>) -> Result<(), String> {
+    api(&cfg, move |t| rustify_api::playlist_add(t, &id, &uris)).await
+}
+
+#[tauri::command]
+async fn playlist_remove(cfg: State<'_, ConfigStore>, id: String, uris: Vec<String>) -> Result<(), String> {
+    api(&cfg, move |t| rustify_api::playlist_remove(t, &id, &uris)).await
+}
+
+#[tauri::command]
+async fn playlist_create(cfg: State<'_, ConfigStore>, name: String) -> Result<rustify_api::Playlist, String> {
+    api(&cfg, move |t| rustify_api::playlist_create(t, &name)).await
+}
+
+#[tauri::command]
+async fn playlist_rename(cfg: State<'_, ConfigStore>, id: String, name: String) -> Result<(), String> {
+    api(&cfg, move |t| rustify_api::playlist_rename(t, &id, &name)).await
+}
+
 fn main() {
     let result = tauri::Builder::default()
         // Uygulama zaten açıksa (ör. tepside) ikinci kez başlatmak yeni pencere değil, mevcut pencereyi açar.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| system::show_main(app)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
@@ -296,6 +339,9 @@ fn main() {
             system::open_in_spotify,
             media::media_track,
             media::media_state,
+            update::app_version,
+            update::check_update,
+            update::install_update,
             auth_status,
             set_client_id,
             login,
@@ -326,7 +372,13 @@ fn main() {
             playback_state,
             remote_control,
             web_shuffle,
-            web_repeat
+            web_repeat,
+            library_set,
+            library_contains,
+            playlist_add,
+            playlist_remove,
+            playlist_create,
+            playlist_rename
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
