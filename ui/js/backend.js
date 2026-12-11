@@ -41,6 +41,9 @@ export const setCloseToTray = (on) => call("set_close_to_tray", { on });
 export const setAutostart = (on) => call("set_autostart", { on });
 export const notify = (title, body) => call("notify", { title, body });
 export const quitApp = () => call("quit_app");
+export const appVersion = () => call("app_version");
+export const checkUpdate = () => call("check_update"); // { version, notes } | null
+export const installUpdate = () => call("install_update"); // kurar ve yeniden başlatır (başarıda geri dönmez)
 export const windowVisible = () => call("window_visible");
 export const toggleFullscreen = () => call("toggle_fullscreen").catch(() => {});
 /** Windows medya kartına şarkı bilgisi / çalma durumu bildirir (en iyi çaba; hata önemsenmez). */
@@ -51,3 +54,10 @@ export const listen = (name, fn) => window.__TAURI__?.event?.listen(name, (e) =>
 export const cancelLogin = () => call("cancel_login");
 export const openSpotifyDashboard = () => call("open_spotify_dashboard").catch(() => {});
 export const logout = () => call("logout");
+// Kitaplık ve çalma listesi düzenleme
+export const librarySet = (uris, saved) => call("library_set", { uris, saved });
+export const libraryContains = (uris) => call("library_contains", { uris });
+export const playlistAdd = (id, uris) => call("playlist_add", { id, uris });
+export const playlistRemove = (id, uris) => call("playlist_remove", { id, uris });
+export const playlistCreate = (name) => call("playlist_create", { name });
+export const playlistRename = (id, name) => call("playlist_rename", { id, name });

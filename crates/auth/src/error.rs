@@ -5,6 +5,8 @@ use std::fmt;
 pub enum AuthError {
     MissingClientId,
     NotLoggedIn,
+    /// Spotify yenileme anahtarını kabul etmedi (süresi doldu, erişim geri alındı): yeniden giriş gerekir.
+    SessionExpired,
     Denied,
     Cancelled,
     Timeout,
@@ -20,6 +22,7 @@ impl fmt::Display for AuthError {
         match self {
             Self::MissingClientId => write!(f, "Önce Spotify Client ID'ni gir."),
             Self::NotLoggedIn => write!(f, "Giriş yapılmamış."),
+            Self::SessionExpired => write!(f, "Oturum süresi doldu. Yeniden giriş yap."),
             Self::Denied => write!(f, "Spotify erişimi onaylanmadı."),
             Self::Cancelled => write!(f, "Giriş iptal edildi."),
             Self::Timeout => write!(f, "Giriş zaman aşımına uğradı. Tekrar dene."),

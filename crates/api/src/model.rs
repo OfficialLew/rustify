@@ -39,6 +39,14 @@ pub struct Track {
     pub source: Source,
 }
 
+/// "Son çalınanlar" kaydı: parça + Spotify'ın yazdığı dinleme zamanı (ISO 8601, UTC).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayedTrack {
+    pub track: Track,
+    pub played_at: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Album {
@@ -141,10 +149,15 @@ pub struct Bio {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Playlist {
     pub id: String,
     pub name: String,
     pub owner: String,
+    /// Sahibin kullanıcı kimliği: düzenleme yetkisini anlamak için.
+    pub owner_id: String,
+    /// Ortak çalışılan liste: sahibi olmayanlar da parça ekleyip çıkarabilir.
+    pub collaborative: bool,
     pub cover: Option<String>,
 }
 
@@ -303,6 +316,13 @@ impl Playlist {
         if !v.is_object() || v["id"].is_null() {
             return None;
         }
-        Some(Playlist { id: s(&v["id"]), name: s(&v["name"]), owner: s(&v["owner"]["display_name"]), cover: pick_image(&v["images"], 300) })
+        Some(Playlist {
+            id: s(&v["id"]),
+            name: s(&v["name"]),
+            owner: s(&v["owner"]["display_name"]),
+            owner_id: s(&v["owner"]["id"]),
+            collaborative: v["collaborative"].as_bool().unwrap_or(false),
+            cover: pick_image(&v["images"], 300),
+        })
     }
 }

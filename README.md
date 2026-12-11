@@ -15,6 +15,10 @@
 A lightweight, good-looking Spotify client for Windows 11, built with Rust and Tauri.
 
 <p align="center">
+  <img src="docs/screenshot-home.png" alt="Home: recently played albums and songs" width="49%">
+  <img src="docs/screenshot-nowplaying.png" alt="Now Playing with colors from the cover" width="49%">
+  <img src="docs/screenshot-album.png" alt="Album page with song count and length" width="49%">
+  <img src="docs/screenshot-menu.png" alt="Right-click menu: like, add to playlist, queue" width="49%">
   <img src="docs/screenshot-discography.png" alt="Artist discography" width="49%">
   <img src="docs/screenshot-setup.png" alt="First start: choosing a Client ID" width="49%">
 </p>
@@ -25,7 +29,11 @@ A lightweight, good-looking Spotify client for Windows 11, built with Rust and T
 
 - Home, search, library, liked songs, playlists, album and artist pages, your profile and top tracks
 - Now Playing screen with synced lyrics, queue and colors taken from the cover
+- Like songs and albums, add songs to playlists, create, rename and delete your own playlists (right-click any song)
 - Spotify Connect: play on this computer or control your phone, speaker or TV
+- Live library: Home, liked songs and playlists refresh quietly in the background, plus a local "recently played" that shows songs right away (Spotify can lag behind)
+- Album and playlist totals (song count and length)
+- Signed automatic updates from GitHub releases (asks before installing, can be switched off)
 - Media keys and the Windows media overlay, tray icon, notifications, start with Windows
 - English and Turkish, dark and light theme
 - Small: the installer is about 2 MB
@@ -62,6 +70,8 @@ Playing music inside Rustify requires Premium; this is a Spotify rule for every 
 - You sign in on Spotify's own page; Rustify never sees your password.
 - Sign-in tokens are stored in Windows Credential Manager, not in plain files.
 - Rustify talks only to Spotify, to [LRCLIB](https://lrclib.net) for lyrics (artist, title, album and length) and to Wikipedia for artist bios (artist name). There is no analytics or tracking.
+- Updates: Rustify asks GitHub for the latest release number at startup (you can turn this off in Settings). Updates are signed and only installed after you confirm.
+- The local "recently played" list is kept only on your computer and removed when you sign out.
 
 ## Build from source
 
