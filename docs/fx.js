@@ -5,9 +5,13 @@
 
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ---------------- sound-wave background ---------------- */
+  /* ---------------- background ---------------- */
+  // Preferred: the WebGL aurora (aurora.js). If WebGL2 is not available the
+  // simple sound-wave lines below are used instead.
+  var auroraOk = !!(window.RustifyAurora && window.RustifyAurora.start({ reduce: reduce, opacity: 0.5 }));
   var canvas = document.getElementById("wave");
-  if (canvas && canvas.getContext) {
+  if (auroraOk && canvas) canvas.style.display = "none";
+  if (!auroraOk && canvas && canvas.getContext) {
     var ctx = canvas.getContext("2d");
     var w = 0, h = 0, dpr = 1;
     // y: vertical position (share of the screen), amp: height of the waves,
