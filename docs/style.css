@@ -153,7 +153,7 @@ footer p { margin: 10px 0 0; max-width: 760px; }
   0%, 100% { box-shadow: 0 18px 50px rgba(226, 99, 45, .30); transform: translateY(0); }
   50%      { box-shadow: 0 22px 70px rgba(226, 99, 45, .55); transform: translateY(-4px); }
 }
-.hero h1 span { background: linear-gradient(100deg, #fff 30%, var(--accent-2) 60%, #fff 90%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: title-shine 7s linear infinite; }
+.hero h1 span { background: linear-gradient(100deg, #fff 30%, var(--accent-2) 60%, #fff 90%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: title-shine 16s linear infinite; }
 @keyframes title-shine { to { background-position: -200% 0; } }
 
 .shot-hero { perspective: 1400px; animation: float 7s ease-in-out infinite; }
@@ -205,4 +205,3 @@ details[open] p { animation: faq-in .35s ease; }
 .tagline, .meta, .lead, .hero .pill { text-shadow: 0 1px 16px rgba(11, 11, 15, .9), 0 0 4px rgba(11, 11, 15, .7); }
 .tagline { color: #c4c4d1; }
 h2 { text-shadow: 0 2px 24px rgba(11, 11, 15, .8); }
-h1 { filter: drop-shadow(0 2px 16px rgba(11, 11, 15, .75)); }
