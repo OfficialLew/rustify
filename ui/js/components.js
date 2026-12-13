@@ -217,7 +217,10 @@ function dialog({ title, text, input, confirm, danger = false }) {
         h("div", { class: "modal-actions" }, Button(t("Vazgeç"), { onClick: () => done(field ? null : false) }), ok)));
     const onKey = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(field ? null : false); }
-      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); ok.click(); }
+      else if (e.key === "Enter") {
+        if (e.target?.tagName === "BUTTON") return; // odaktaki düğme (ör. Vazgeç) kendi işini yapsın
+        e.preventDefault(); e.stopPropagation(); ok.click();
+      }
       else if (!field && e.key.length === 1) e.stopPropagation(); // onay penceresinde arkadaki kısayollar (M, boşluk...) çalışmasın
     };
     document.addEventListener("keydown", onKey, true);
@@ -293,6 +296,7 @@ export function Slider({ value = 0, label = "", onInput, onChange, smooth = fals
   el.addEventListener("pointerup", end);
   el.addEventListener("pointercancel", end);
   el.addEventListener("keydown", (e) => {
+    if (e.ctrlKey) return; // Ctrl+ok: genel kısayol (şarkı/ses); çubuk ayrıca oynamasın
     if (e.key === "Home" || e.key === "End") { e.preventDefault(); set(e.key === "Home" ? 0 : 1); onChange?.(v); return; }
     const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 0.05 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -0.05 : 0;
     if (d) { e.preventDefault(); set(v + d); onChange?.(v); }

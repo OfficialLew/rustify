@@ -8,7 +8,11 @@ const { invoke } = window.__TAURI__?.core ?? {};
 
 const call = async (cmd, args) => {
   try { return await invoke(cmd, args); }
-  catch (e) { throw new Error(typeof e === "string" ? tError(e) : t("Beklenmeyen bir hata oluştu.")); }
+  catch (e) {
+    const err = new Error(typeof e === "string" ? tError(e) : t("Beklenmeyen bir hata oluştu."));
+    err.raw = String(e); // çevrilmemiş ileti: hatanın türü buradan anlaşılır
+    throw err;
+  }
 };
 
 export const player = {
@@ -118,8 +122,10 @@ async function pollRemote() {
   if (polling || !deviceId) return;
   polling = true;
   pollFailed = false;
+  const gen = connectGen;
   try {
     const s = await call("playback_state");
+    if (gen !== connectGen) return; // bu arada çıkış yapıldı
     if (s && s.device.id !== deviceId) { applyRemote(s); return; }
     if (remote) { // uzak cihaz kapandı ya da çalma bu bilgisayara geçti
       remote = null; player.remote = null; restoreLocalVolume();
@@ -138,6 +144,7 @@ export function startRemoteSync() {
   const next = () => {
     const ms = pollFailed ? POLL_BACKOFF : document.hasFocus() && !document.hidden ? POLL_FAST : POLL_SLOW;
     pollTimer = setTimeout(async () => {
+      recover(30000);
       if (remote || !player.playing) await pollRemote();
       if (gen === syncGen) next();
     }, ms);
@@ -167,47 +174,134 @@ export async function transferTo(device) {
   } catch (e) { emit("error", e.message); }
 }
 
+const READY_TIMEOUT = 20000;       // tek denemede oynatıcının hazır olması için süre
+const RETRY_DELAYS = [2000, 5000]; // başarısız denemeden sonra beklenenler: toplam 3 deneme
+let connectGen = 0;                // reset() artırır: bekleyen denemeler kendiliğinden bırakılır
+let lost = false, lastTry = 0;     // bağlantı kurulamadı: arka planda yeniden denenir
+let staleToken = null;             // SDK'nın reddettiği anahtar: bir sonraki istekte yenisi alınır
+let renewed = false;               // bu bağlanmada anahtar bir kez yenilendi
+
 function loadSdk() {
   return new Promise((resolve, reject) => {
     if (window.Spotify) return resolve();
-    window.onSpotifyWebPlaybackSDKReady = () => resolve();
     const s = document.createElement("script");
+    const fail = () => { clearTimeout(timer); s.remove(); reject(new Error(t("Spotify oynatıcı bileşeni yüklenemedi. İnternet bağlantını kontrol et."))); };
+    const timer = setTimeout(fail, READY_TIMEOUT);
+    window.onSpotifyWebPlaybackSDKReady = () => { clearTimeout(timer); resolve(); };
     s.src = "https://sdk.scdn.co/spotify-player.js";
-    s.onerror = () => reject(new Error(t("Spotify oynatıcı bileşeni yüklenemedi. İnternet bağlantını kontrol et.")));
+    s.onerror = fail;
     document.head.append(s);
   });
 }
 
-/** SDK'yı hazırlar ve bir cihaz kimliği alana kadar bekler. */
-export function connect() {
-  if (readyPromise) return readyPromise;
-  readyPromise = (async () => {
-    await loadSdk();
-    await new Promise((resolve, reject) => {
-      sdk = new window.Spotify.Player({
-        name: "Rustify",
-        volume: localGain(),
-        getOAuthToken: (cb) => call("web_token").then(cb, (e) => emit("error", e.message)),
-      });
-      const fail = (msg) => { readyPromise = null; reject(new Error(msg)); };
-      sdk.addListener("ready", ({ device_id }) => { deviceId = device_id; player.ready = true; resolve(); });
-      sdk.addListener("not_ready", () => { player.ready = false; });
-      sdk.addListener("initialization_error", ({ message }) => fail(t("Oynatıcı başlatılamadı: {msg}", { msg: message })));
-      sdk.addListener("authentication_error", () => fail(t("Spotify oturumu ses için yetersiz. Çıkış yapıp yeniden giriş yap.")));
-      sdk.addListener("account_error", () => {
-        player.free = true;
-        fail(t("Hesabın Premium değil. Rustify'da gezinebilirsin; şarkılar Spotify uygulamasında açılır."));
-      });
-      sdk.addListener("playback_error", ({ message }) => emit("error", t("Çalma hatası: {msg}", { msg: message })));
-      sdk.addListener("player_state_changed", onState);
-      sdk.connect().then((ok) => { if (!ok) fail(t("Spotify oynatıcısına bağlanılamadı.")); });
-      setTimeout(() => { if (!player.ready) fail(t("Oynatıcı zamanında hazır olmadı. Tekrar dene.")); }, 20000);
+// Spotify aynı sayfada açılan ikinci oynatıcıya "hazır" der ama onu cihaz olarak kaydetmez (çalma 404 alır).
+// Bu yüzden her yeniden bağlanmada SDK tümüyle boşaltılıp baştan yüklenir.
+let sdkUsed = false;
+function unloadSdk() {
+  try { sdk?.disconnect(); } catch { /* önceki oynatıcı zaten kapalı */ }
+  sdk = null;
+  document.querySelectorAll('iframe[src*="sdk.scdn.co"], script[src*="spotify-player"]').forEach((n) => n.remove());
+  window.Spotify = undefined;
+  sdkUsed = false;
+}
+
+/** Tek bir bağlanma denemesi. Hatanın `retry` alanı false ise yeniden denemenin anlamı yoktur. */
+function attempt() {
+  return new Promise((resolve, reject) => {
+    player.ready = false;
+    sdkUsed = true;
+    let done = false, token = null;
+    const own = new window.Spotify.Player({
+      name: "Rustify",
+      volume: localGain(),
+      getOAuthToken: (cb) => {
+        const rejected = staleToken;
+        staleToken = null;
+        call("web_token", { rejected }).then(
+          (fresh) => { token = fresh; cb(fresh); },
+          (e) => { if (done) emit("error", e.message); else fail(e.message, true); }, // anahtar yoksa süreyi bekleme
+        );
+      },
     });
+    sdk = own;
+    const finish = (err) => {
+      if (done) { if (err && own === sdk) { readyPromise = null; lost = true; } return; } // hazır olduktan sonraki hata: yeniden bağlanılır
+      done = true; clearTimeout(timer);
+      if (!err) return resolve();
+      try { own.disconnect(); } catch { /* yok say */ }
+      reject(err);
+    };
+    const fail = (msg, retry) => finish(Object.assign(new Error(msg), { retry }));
+    const timer = setTimeout(() => fail(t("Oynatıcı zamanında hazır olmadı. Tekrar dene."), true), READY_TIMEOUT);
+    own.addListener("ready", ({ device_id }) => { if (own !== sdk) return; deviceId = device_id; player.ready = true; finish(); });
+    own.addListener("not_ready", () => { if (own === sdk) player.ready = false; });
+    own.addListener("initialization_error", ({ message }) => fail(t("Oynatıcı başlatılamadı: {msg}", { msg: message }), false));
+    own.addListener("authentication_error", () => {
+      const first = !renewed; // anahtar iptal edilmiş olabilir: bir kez yenisiyle dene
+      renewed = true;
+      staleToken = token;
+      fail(t("Spotify oturumu ses için yetersiz. Çıkış yapıp yeniden giriş yap."), first);
+    });
+    own.addListener("account_error", () => {
+      player.free = true;
+      fail(t("Hesabın Premium değil. Rustify'da gezinebilirsin; şarkılar Spotify uygulamasında açılır."), false);
+    });
+    own.addListener("playback_error", ({ message }) => emit("error", t("Çalma hatası: {msg}", { msg: message })));
+    own.addListener("player_state_changed", (s) => { if (own === sdk) onState(s); });
+    own.connect().then(
+      (ok) => { if (!ok) fail(t("Spotify oynatıcısına bağlanılamadı."), true); },
+      () => fail(t("Spotify oynatıcısına bağlanılamadı."), true),
+    );
+  });
+}
+
+/** SDK'yı hazırlar ve bir cihaz kimliği alana kadar bekler; geçici takılmalarda kendiliğinden yeniden dener. */
+export function connect(quiet = false) {
+  if (readyPromise) return readyPromise;
+  const gen = connectGen;
+  lost = false; renewed = false; lastTry = Date.now();
+  const abandoned = () => new Promise(() => {}); // çıkış yapıldı: ne hata göster ne de devam et
+  readyPromise = (async () => {
+    for (let i = 0; ; i++) {
+      try {
+        if (sdkUsed) unloadSdk();
+        await loadSdk();
+        if (gen !== connectGen) return abandoned();
+        await attempt();
+        return gen === connectGen ? undefined : abandoned();
+      } catch (e) {
+        if (gen !== connectGen) return abandoned();
+        if (e.retry === false || i >= RETRY_DELAYS.length) { readyPromise = null; lost = e.retry !== false; throw e; }
+        if (!quiet) emit("notice", t("Oynatıcıya bağlanılamadı, yeniden deneniyor…"));
+        await new Promise((r) => setTimeout(r, RETRY_DELAYS[i]));
+        if (gen !== connectGen) return abandoned();
+      }
+    }
   })();
   return readyPromise;
 }
 
 export async function autoConnect() { await connect(); }
+
+/** Bağlantı daha önce kurulamadıysa (internet yoktu, Spotify yanıt vermedi) sessizce yeniden dener. */
+function recover(minGap) {
+  if (lost && !readyPromise && Date.now() - lastTry >= minGap) connect(true).catch(() => {});
+}
+window.addEventListener("online", () => recover(0));
+window.addEventListener("focus", () => recover(10000));
+
+/** Cihaz Spotify'da kaybolmuşsa (uyku sonrası, uzak cihaz kapandı) yeniden bağlanıp komutu bir kez daha dener. */
+async function onDevice(run) {
+  const used = readyPromise; // bu komutun güvendiği bağlantı
+  try { return await run(target()); }
+  catch (e) {
+    if (!e.raw?.includes("Çalma cihazı bulunamadı")) throw e;
+    if (remote) { remote = null; player.remote = null; restoreLocalVolume(); } // uzak cihaz gitti: bu bilgisayarda çal
+    else if (readyPromise === used) readyPromise = null; // başka bir komut yeniden bağlanmaya başladıysa onu bekle
+    await connect();
+    return run(target());
+  }
+}
 
 const MAX_URIS = 100; // Spotify tek istekte en fazla 100 parça kabul eder
 
@@ -218,15 +312,15 @@ const MAX_URIS = 100; // Spotify tek istekte en fazla 100 parça kabul eder
 export async function playQueue(tracks, startIndex, context = null) {
   if (player.free) return openInSpotify(tracks[startIndex]);
   try {
+    if (!player.ready) emit("notice", t("Oynatıcıya bağlanılıyor…"));
     await connect();
     sdk.activateElement?.(); // tarayıcının otomatik çalma kısıtı için kullanıcı hareketiyle etkinleştir
     const picked = tracks[startIndex];
-    const dev = target(); // çalma başka cihazdaysa orada başlatılır
-    const args = context?.uri
-      ? { deviceId: dev, uris: [], contextUri: context.uri, offsetUri: picked.uri }
-      : { deviceId: dev, uris: tracks.slice(startIndex, startIndex + MAX_URIS).map((t) => t.uri), contextUri: null, offsetUri: null };
-    player.loading = true; emit("track");
-    await call("web_play", args);
+    const what = context?.uri
+      ? { uris: [], contextUri: context.uri, offsetUri: picked.uri }
+      : { uris: tracks.slice(startIndex, startIndex + MAX_URIS).map((t) => t.uri), contextUri: null, offsetUri: null };
+    player.loading = true; lastSig = ""; emit("track"); // sıradaki durum aynı parça olsa da düğme güncellensin
+    await onDevice((dev) => call("web_play", { deviceId: dev, ...what })); // çalma başka cihazdaysa orada başlatılır
     if (remote) soon();
   } catch (e) {
     player.loading = false; emit("track");
@@ -349,14 +443,17 @@ export async function cycleRepeat() {
 /** Parçayı çalma sırasının sonuna ekler. Başarılıysa true. */
 export async function addToQueue(track) {
   if (player.free) { emit("notice", t("Sıraya ekleme Spotify Premium gerektirir.")); return false; }
-  try { await connect(); await call("add_to_queue", { deviceId: target(), uri: track.uri }); return true; }
+  try { await connect(); await onDevice((dev) => call("add_to_queue", { deviceId: dev, uri: track.uri })); return true; }
   catch (e) { emit("error", e.message); return false; }
 }
 
 /** Çıkış yapılırken: sesi durdur ve oynatıcıyı kapat. */
 export function reset() {
+  connectGen++;
+  lost = false; staleToken = null;
   try { sdk?.disconnect(); } catch { /* yok say */ }
   sdk = null; deviceId = null; readyPromise = null; stopTicker();
+  if (remote) restoreLocalVolume(); // uzak cihazın ses düzeyi bu bilgisayara kalmasın
   clearTimeout(pollTimer); pollTimer = null; syncGen++; remote = null;
   Object.assign(player, { ready: false, playing: false, loading: false, positionMs: 0, track: null, remote: null, free: false });
   lastSig = "";

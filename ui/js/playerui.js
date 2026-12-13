@@ -116,8 +116,8 @@ const lyricsPanel = (() => {
       st = { ...st, status: "plain", lines: [], nodes: [], active: -1 };
       show(...data.plain.split(/\n{2,}/).map((p) => h("p", { class: "plain" }, p)));
     } else {
-      st = { ...st, status: "none" };
-      show(note(t("Bu şarkı için söz bulunamadı.")));
+      st = { ...st, status: data?.instrumental ? "instrumental" : "none" };
+      retext();
     }
   }
 
@@ -133,7 +133,9 @@ const lyricsPanel = (() => {
       }
       if (st.id === tr.id) render(cache.get(tr.id));
     } catch (e) {
-      if (st.id === tr.id) { st.status = "error"; show(note(e.message)); }
+      if (st.id !== tr.id) return;
+      st.status = "error"; // geçici: panel yeniden açılınca ya da düğmeyle tekrar sorulur
+      show(h("div", { class: "lyr-state" }, h("p", {}, e.message), h("button", { class: "btn", onClick: () => load(tr) }, t("Tekrar dene"))));
     }
   }
 
@@ -150,7 +152,10 @@ const lyricsPanel = (() => {
     if (node) el.scrollTo({ top: node.offsetTop - el.clientHeight * 0.38 + node.offsetHeight / 2, behavior: force ? "auto" : "smooth" });
   }
 
-  const retext = () => { if (st.status === "none") show(note(t("Bu şarkı için söz bulunamadı."))); };
+  function retext() {
+    if (st.status === "none") show(note(t("Bu şarkı için söz bulunamadı.")));
+    if (st.status === "instrumental") show(note(t("Bu parça enstrümantal, sözü yok.")));
+  }
   return { el, load, sync, retext };
 })();
 

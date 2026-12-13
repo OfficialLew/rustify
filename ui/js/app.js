@@ -369,7 +369,8 @@ function Home() {
 function SearchView() {
   const results = h("div", {});
   let timer, seq = 0;
-  const field = SearchField({ placeholder: t("Şarkı, sanatçı, albüm"), onInput: (q) => { clearTimeout(timer); timer = setTimeout(() => run(q.trim()), 250); } });
+  const view = state.view; // yazılan arama ekranla birlikte saklanır: sanatçı/albümden geri dönünce yerinde durur
+  const field = SearchField({ placeholder: t("Şarkı, sanatçı, albüm"), onInput: (q) => { view.query = q; clearTimeout(timer); timer = setTimeout(() => run(q.trim()), 250); } });
   async function run(q) {
     const my = ++seq;
     if (!q) return results.replaceChildren();
@@ -386,6 +387,7 @@ function SearchView() {
     } catch (e) { if (my === seq) results.replaceChildren(ErrorState(e.message, () => run(q))); }
   }
   const page = h("div", { class: "content" }, h("div", { class: "page-head" }, h("h1", { class: "h1" }, t("Ara")), field), results);
+  if (view.query) { field.querySelector("input").value = view.query; run(view.query.trim()); }
   queueMicrotask(() => field.querySelector("input").focus());
   return page;
 }
@@ -669,16 +671,19 @@ function totalsText(count, ms, partial) {
   return `${n} · ${mins >= 60 ? t("{h} sa {m} dk", { h: Math.floor(mins / 60), m: mins % 60 }) : t("{m} dk", { m: Math.max(mins, 1) })}`;
 }
 
+const PAGE = 50; // beğenilenler ve çalma listeleri Spotify'dan 50'şer gelir
 // loadPage(offset) -> { items, hasMore }. İlk sayfa hemen gösterilir, gerisi "Daha fazla" ile gelir.
 // playlist: çalma listesi görünümüyse kendisi (düzenleme yetkisi ve "…" menüsü için). album: { id, uri } (albüm kalbi için).
 function Detail({ title, subtitle, cover, kind, loadPage, context = null, onSubtitle, playlist = null, album = null }) {
   const source = canEdit(playlist) ? { playlistId: playlist.id } : null;
   const stats = h("div", { class: "sub stats" });
   const body = Live(() => loadPage(0), (first, box) => {
-    if (!first.items.length) return h("p", { class: "empty" }, t("Bu listede gösterilebilecek parça yok."));
+    if (!first.items.length && !first.hasMore) return h("p", { class: "empty" }, t("Bu listede gösterilebilecek parça yok."));
     const list = h("div", { class: "tracklist" });
     const wrap = h("div", {}, list);
     const loaded = []; // kuyruk olarak kullanılır: yüklenen tüm parçalar
+    // Sonraki sayfa Spotify'daki sıraya göre istenir: yerel/silinmiş parçalar atlandığından yüklenen sayı ondan az olabilir.
+    let offset = 0;
     const add = (page) => {
       const base = loaded.length;
       loaded.push(...page.items);
@@ -690,7 +695,7 @@ function Detail({ title, subtitle, cover, kind, loadPage, context = null, onSubt
         const btn = Button(t("Daha fazla"), { onClick: async () => {
           btn.disabled = true;
           box.dataset.paged = "1";
-          try { add(await loadPage(loaded.length)); } catch (e) { btn.disabled = false; toast(e.message); }
+          try { const page = await loadPage(offset + PAGE); offset += PAGE; add(page); } catch (e) { btn.disabled = false; toast(e.message); }
         } });
         wrap.append(h("div", { class: "more-wrap" }, btn));
       }
@@ -851,20 +856,26 @@ backend.listen("window-hidden", trimView);
 backend.listen("window-shown", restoreView);
 
 /* ---------- Açılış ---------- */
-async function showApp(status) {
-  state.user = status?.name ?? null;
-  appShown = true;
-  renderShell();
-  backend.setTrayLanguage(lang());
-  // Kullanıcı kimliği (düzenleyebildiğin listeleri ayırt etmek için); ad girişte alınamadıysa (geçici ağ/sınır hatası) buradan tamamlanır.
+// Kullanıcı kimliği (düzenleyebildiğin listeleri ayırt etmek için); ad girişte alınamadıysa buradan tamamlanır.
+// İnternet henüz yoksa canlı tazeleme yeniden dener.
+function loadMe() {
   cached("profile", backend.profile).then((me) => {
     state.meId = me.id;
     if (!state.user) state.user = me.name;
     refreshSidebar();
     if (state.view.type === "playlist") renderShell(); // düzenleme yetkisi şimdi belli oldu
   }).catch(() => {});
+}
+
+async function showApp(status) {
+  state.user = status?.name ?? null;
+  appShown = true;
+  renderShell();
+  backend.setTrayLanguage(lang());
+  loadMe();
   backend.windowVisible().then((visible) => { if (!visible) trimView(); }).catch(() => {}); // Windows açılışında tepside başladıysa
-  P.autoConnect().then(P.startRemoteSync).catch((e) => toast(e.message)); // oynatıcıyı arka planda hazırla; başka cihazda çalanı izle
+  P.autoConnect().catch((e) => toast(e.message)); // oynatıcıyı arka planda hazırla
+  P.startRemoteSync(); // başka cihazda çalanı izle; bağlantı kurulamadıysa arka planda yeniden dener
   scheduleUpdateChecks();
   try { state.playlists = await cached("playlists", loadPlaylists); refreshSidebar(); } catch { /* kenar çubuğu listesiz kalır */ }
 }
@@ -901,6 +912,7 @@ async function refreshLive({ lists = true } = {}) {
   if (!appShown || trimmed || refreshing || document.querySelector(".menu, .modal")) return;
   refreshing = true;
   try {
+    if (!state.meId) loadMe();
     likedPromise = null;
     for (const k of [...cache.keys()]) if (LIVE.test(k) && (lists || !k.startsWith("playlists"))) cache.delete(k);
     if (lists) {

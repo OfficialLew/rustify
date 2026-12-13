@@ -220,7 +220,7 @@ kbd { font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 1p
 .lyrics .line.past { opacity: .45; }
 .lyrics .line.active { opacity: 1; transform: scale(1.03); }
 .lyrics .plain { font-size: 20px; line-height: 1.5; font-weight: 600; white-space: pre-line; padding-bottom: var(--sp-6); user-select: text; }
-.lyr-state { display: grid; place-items: center; min-height: 120px; height: 100%; padding: var(--sp-6); text-align: center; color: var(--text-2); }
+.lyr-state { display: grid; place-items: center; align-content: center; gap: var(--sp-3); min-height: 120px; height: 100%; padding: var(--sp-6); text-align: center; color: var(--text-2); }
 .queue .eyebrow { padding: var(--sp-3) var(--sp-2) var(--sp-2); }
 .qrow { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: 6px var(--sp-2); border-radius: var(--r-md); text-align: left;
   transition: background var(--t-fast) var(--ease-out); }
