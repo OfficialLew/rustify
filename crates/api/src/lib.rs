@@ -25,6 +25,8 @@ pub enum ApiError {
     RateLimited(u64),
     /// HTTP 403: içerik kapalı ya da hesap, Client ID'nin kullanıcı listesinde değil.
     Forbidden,
+    /// Geçici sorun (ağ, Spotify 5xx, cihaz henüz kayıtlı değil): yeniden denemeye değer.
+    Transient(String),
     Other(String),
 }
 
@@ -34,22 +36,42 @@ impl fmt::Display for ApiError {
             Self::Unauthorized => write!(f, "Oturum geçersiz. Yeniden giriş yap."),
             Self::RateLimited(s) => write!(f, "Spotify isteği sınırladı. {s} saniye sonra tekrar dene."),
             Self::Forbidden => write!(f, "Spotify isteği başarısız: Bu içeriğe erişim izni yok (HTTP 403)."),
-            Self::Other(e) => write!(f, "Spotify isteği başarısız: {e}"),
+            Self::Transient(e) | Self::Other(e) => write!(f, "Spotify isteği başarısız: {e}"),
         }
     }
 }
 
 impl std::error::Error for ApiError {}
 
-/// GET isteği. Hız sınırına (429) takılırsa bir kez kısa bekleyip yeniden dener.
-fn get_value(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, ApiError> {
-    match get_once(token, path, query) {
-        Err(ApiError::RateLimited(s)) if s <= 3 => {
-            std::thread::sleep(std::time::Duration::from_secs(s.max(1)));
-            get_once(token, path, query)
+/// Geçici hatalarda denemeler arasındaki beklemeler (ms): toplam 3 deneme.
+const RETRY_WAITS: [u64; 2] = [400, 1200];
+
+/// Geçici hataları ve kısa hız sınırını (429) kullanıcıya göstermeden yeniden dener.
+fn retrying<T>(mut request: impl FnMut() -> Result<T, ApiError>) -> Result<T, ApiError> {
+    let mut waits = RETRY_WAITS.iter();
+    loop {
+        let result = request();
+        let pause = match &result {
+            Err(ApiError::Transient(_)) => waits.next().copied(),
+            Err(ApiError::RateLimited(s)) if *s <= 3 => waits.next().map(|_| (*s).max(1) * 1000),
+            _ => None,
+        };
+        match pause {
+            Some(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
+            None => return result,
         }
-        other => other,
     }
+}
+
+/// Bağlantı kurulamadı: ayrıntı kayda yazılır, kullanıcıya sade bir cümle gider.
+fn offline(e: ureq::Error) -> String {
+    eprintln!("Spotify bağlantı hatası: {e}");
+    "İnternet bağlantını kontrol et.".into()
+}
+
+/// GET isteği; geçici hatalarda kendiliğinden yeniden dener.
+fn get_value(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, ApiError> {
+    retrying(|| get_once(token, path, query))
 }
 
 fn get_once(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, ApiError> {
@@ -57,7 +79,7 @@ fn get_once(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, Ap
     for (k, v) in query {
         req = req.query(k, v);
     }
-    let mut resp = req.config().http_status_as_error(false).build().call().map_err(|e| ApiError::Other(e.to_string()))?;
+    let mut resp = req.config().http_status_as_error(false).build().call().map_err(|e| ApiError::Transient(offline(e)))?;
     match resp.status().as_u16() {
         204 => Ok(Value::Null),
         200..=299 => resp.body_mut().read_json::<Value>().map_err(|e| ApiError::Other(e.to_string())),
@@ -72,13 +94,20 @@ fn get_once(token: &str, path: &str, query: &[(&str, &str)]) -> Result<Value, Ap
             // Ayrıntıyı kayda yaz (hata ayıklama için); kullanıcıya sade mesaj gider.
             let body = resp.body_mut().read_to_string().unwrap_or_default();
             eprintln!("Spotify HTTP {s} {path}: {}", body.chars().take(300).collect::<String>());
-            Err(ApiError::Other(format!("HTTP {s}")))
+            let text = format!("HTTP {s}");
+            Err(if s >= 500 { ApiError::Transient(text) } else { ApiError::Other(text) })
         }
     }
 }
 
 /// Yazma isteği (PUT/POST/DELETE; gövde isteğe bağlı). 2xx başarılıdır; yanıt gövdesi varsa JSON olarak döner.
 fn write(method: &str, token: &str, path: &str, query: &[(&str, &str)], body: Option<&Value>) -> Result<Value, ApiError> {
+    retrying(|| write_once(method, token, path, query, body))
+}
+
+fn write_once(method: &str, token: &str, path: &str, query: &[(&str, &str)], body: Option<&Value>) -> Result<Value, ApiError> {
+    // Yanıtı gelmeyen bir POST sunucuda işlenmiş olabilir (ör. şarkı sıraya iki kez girer): o yeniden denenmez.
+    let failed = |text: String| if method == "POST" { ApiError::Other(text) } else { ApiError::Transient(text) };
     let url = format!("{BASE}{path}");
     let auth = format!("Bearer {token}");
     let mut resp = match method {
@@ -106,7 +135,7 @@ fn write(method: &str, token: &str, path: &str, query: &[(&str, &str)], body: Op
         }
         _ => return Err(ApiError::Other("Desteklenmeyen istek türü.".into())),
     }
-    .map_err(|e| ApiError::Other(e.to_string()))?;
+    .map_err(|e| failed(offline(e)))?;
     let status = resp.status().as_u16();
     let retry = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(5);
     let text = resp.body_mut().read_to_string().unwrap_or_default();
@@ -115,14 +144,18 @@ fn write(method: &str, token: &str, path: &str, query: &[(&str, &str)], body: Op
         200..=299 => Ok(json),
         401 => Err(ApiError::Unauthorized),
         403 => Err(ApiError::Other("Bu işlem için Spotify Premium gerekiyor veya izin yok (HTTP 403).".into())),
-        404 if path.starts_with("/me/player") => Err(ApiError::Other("Çalma cihazı bulunamadı (HTTP 404). Birkaç saniye sonra tekrar dene.".into())),
+        // Yeni bağlanan cihazı Spotify birkaç saniye tanımayabiliyor; istek işlenmediği için yeniden denemek güvenli.
+        404 if path.starts_with("/me/player") => {
+            Err(ApiError::Transient("Çalma cihazı bulunamadı (HTTP 404). Birkaç saniye sonra tekrar dene.".into()))
+        }
         404 => Err(ApiError::Other("İçerik bulunamadı (HTTP 404).".into())),
         429 => Err(ApiError::RateLimited(retry)),
         s => {
             // Spotify'ın verdiği gerekçeyi kayda yaz ve kısaca göster: "HTTP 400" tek başına bir şey anlatmaz.
             let why = json["error"]["message"].as_str().unwrap_or_default();
             eprintln!("Spotify HTTP {s} {method} {path}: {}", text.chars().take(300).collect::<String>());
-            Err(ApiError::Other(if why.is_empty() { format!("HTTP {s}") } else { format!("HTTP {s}, {why}") }))
+            let text = if why.is_empty() { format!("HTTP {s}") } else { format!("HTTP {s}, {why}") };
+            Err(if s >= 500 { failed(text) } else { ApiError::Other(text) })
         }
     }
 }
@@ -594,10 +627,19 @@ pub fn recently_played(token: &str) -> Result<Vec<PlayedTrack>, ApiError> {
         .collect())
 }
 
-/// Albüm parçaları (GET /albums/{id}/tracks). Parça nesnelerinde albüm bilgisi yok; çağıran verir.
+/// Albüm parçaları (GET /albums/{id}/tracks, sayfa başına 50). Parça nesnelerinde albüm bilgisi yok; çağıran verir.
 pub fn album_tracks(token: &str, album: &AlbumRef) -> Result<Vec<Track>, ApiError> {
-    let v = get_value(token, &format!("/albums/{}/tracks", album.id), &[("limit", "50")])?;
-    Ok(page_of(&v, "", |i| Track::from_json_with_album(i, album)).items)
+    let mut out = Vec::new();
+    for page in 0..10u32 {
+        let off = (page * 50).to_string();
+        let v = get_value(token, &format!("/albums/{}/tracks", album.id), &[("limit", "50"), ("offset", &off)])?;
+        let part = page_of(&v, "", |i| Track::from_json_with_album(i, album));
+        out.extend(part.items);
+        if !part.has_more {
+            break;
+        }
+    }
+    Ok(out)
 }
 
 /// Arama. Şubat 2026'dan beri `limit` en fazla 10.

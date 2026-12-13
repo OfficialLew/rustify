@@ -12,7 +12,7 @@ pub use store::Tokens;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Spotify panelinde birebir bu adres kayıtlı olmalı.
 pub const REDIRECT_PORT: u16 = 8898;
@@ -82,19 +82,46 @@ fn token_error(status: u16, body: &str, refreshing: bool) -> AuthError {
     }
 }
 
+/// Geçici sayılan hatalarda denemeler arasındaki beklemeler: toplam 3 deneme.
+const RETRY_WAITS: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(1500)];
+
+/// Yeniden denemeye değer mi? Spotify arada bir 5xx ya da geçerli bir Client ID için `invalid_client` döndürebiliyor.
+fn transient(status: u16, body: &str) -> bool {
+    status >= 500 || (matches!(status, 400 | 401) && body.contains("\"invalid_client\""))
+}
+
 fn token_request(form: &[(&str, &str)], refreshing: bool) -> Result<TokenResponse, AuthError> {
-    let mut resp = ureq::post(TOKEN_URL)
-        .config()
-        .http_status_as_error(false)
-        .build()
-        .send_form(form.iter().copied())
-        .map_err(|e| AuthError::Network(e.to_string()))?;
-    let status = resp.status().as_u16();
-    if (200..300).contains(&status) {
-        return resp.body_mut().read_json::<TokenResponse>().map_err(|e| AuthError::Network(e.to_string()));
+    let mut waits = RETRY_WAITS.iter();
+    loop {
+        let sent = ureq::post(TOKEN_URL)
+            .config()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(10)))
+            .build()
+            .send_form(form.iter().copied());
+        let error = match sent {
+            Ok(mut resp) => {
+                let status = resp.status().as_u16();
+                if (200..300).contains(&status) {
+                    return resp.body_mut().read_json::<TokenResponse>().map_err(|e| AuthError::Network(e.to_string()));
+                }
+                let body = resp.body_mut().read_to_string().unwrap_or_default();
+                let error = token_error(status, &body, refreshing);
+                if !transient(status, &body) {
+                    return Err(error);
+                }
+                error
+            }
+            Err(e) => {
+                eprintln!("Spotify token: {e}");
+                AuthError::Network("İnternet bağlantını kontrol et.".into())
+            }
+        };
+        match waits.next() {
+            Some(wait) => std::thread::sleep(*wait),
+            None => return Err(error),
+        }
     }
-    let body = resp.body_mut().read_to_string().unwrap_or_default();
-    Err(token_error(status, &body, refreshing))
 }
 
 /// Genel PKCE akışı: tarayıcıyı açıp onayı bekler, erişim + yenileme anahtarını döndürür.
@@ -204,6 +231,14 @@ pub fn logout() -> Result<(), AuthError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_temporary_token_errors_are_retried() {
+        assert!(transient(503, "<html>"));
+        assert!(transient(400, r#"{"error":"invalid_client","error_description":"Failed to get client"}"#));
+        assert!(!transient(400, r#"{"error":"invalid_grant","error_description":"Refresh token revoked"}"#));
+        assert!(!transient(400, r#"{"error":"invalid_request"}"#));
+    }
 
     #[test]
     fn revoked_refresh_token_means_session_expired() {

@@ -4,11 +4,14 @@
 use serde_json::Value;
 use std::time::Duration;
 
-const USER_AGENT: &str = "Rustify/0.1";
+/// LRCLIB, adını söyleyen uygulamalara daha yüksek istek sınırı tanıyor.
+const USER_AGENT: &str = "Rustify/0.2";
 
 /// Ortak HTTP istemcisi: bağlantıları havuzda tutar, böylece her istekte yeni TLS el sıkışması (yüzlerce ms) yapılmaz.
 /// (`ureq::get` gibi kısayollar her çağrıda yeni, havuzsuz bir istemci kurar.)
-pub(crate) static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(ureq::Agent::new_with_defaults);
+/// Süre sınırı olmadan, takılan bir bağlantıda ekran sonsuza dek "yükleniyor"da kalırdı.
+pub(crate) static AGENT: std::sync::LazyLock<ureq::Agent> =
+    std::sync::LazyLock::new(|| ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).build().into());
 
 /// Yüzde kodlama (URL yolu/sorgu parçası için).
 pub fn encode(s: &str) -> String {
@@ -29,27 +32,32 @@ pub enum Fetched {
     Failed,
 }
 
-/// JSON döndüren GET. Geçici hatalarda (429, 5xx, ağ) kısa bir bekleyişle bir kez daha dener.
+/// JSON döndüren GET. Geçici hatalarda kısa bir bekleyişle yeniden dener: hız sınırında (429) servisin
+/// söylediği süre kadar en çok iki kez, ağ ve sunucu hatasında bir kez.
 pub fn fetch_json(url: &str, query: &[(&str, &str)]) -> Fetched {
-    for attempt in 0..2 {
+    for attempt in 0..3 {
         let mut req = AGENT.get(url).header("User-Agent", USER_AGENT);
         for (k, v) in query {
             req = req.query(k, v);
         }
         let sent = req.config().http_status_as_error(false).timeout_global(Some(Duration::from_secs(8))).build().call();
-        let retry_after = match sent {
+        let (wait, last) = match sent {
             Ok(mut resp) => match resp.status().as_u16() {
                 200 => return resp.body_mut().read_json::<Value>().map_or(Fetched::Failed, Fetched::Found),
                 404 => return Fetched::Missing,
-                429 => resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<u64>().ok()).unwrap_or(1).min(3),
-                s if s >= 500 => 1,
+                429 => {
+                    let wait = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<u64>().ok());
+                    (wait.unwrap_or(1).clamp(1, 5), 2)
+                }
+                s if s >= 500 => (1, 1),
                 _ => return Fetched::Missing,
             },
-            Err(_) => 1,
+            Err(_) => (1, 1),
         };
-        if attempt == 0 {
-            std::thread::sleep(Duration::from_secs(retry_after));
+        if attempt >= last {
+            break;
         }
+        std::thread::sleep(Duration::from_secs(wait));
     }
     Fetched::Failed
 }

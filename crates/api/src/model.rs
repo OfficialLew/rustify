@@ -134,11 +134,12 @@ pub struct LyricLine {
     pub text: String,
 }
 
-/// Şarkı sözü: zamanlı satırlar varsa `synced`, yoksa düz metin.
+/// Şarkı sözü: zamanlı satırlar varsa `synced`, yoksa düz metin. `instrumental`: parçanın sözü olmadığı biliniyor.
 #[derive(Debug, Clone, Serialize)]
 pub struct Lyrics {
     pub synced: Vec<LyricLine>,
     pub plain: Option<String>,
+    pub instrumental: bool,
 }
 
 /// Sanatçı hakkında kısa tanıtım yazısı ve kaynağı.

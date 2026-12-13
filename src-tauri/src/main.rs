@@ -56,12 +56,9 @@ where
 #[tauri::command]
 async fn auth_status(cfg: State<'_, ConfigStore>) -> Result<AuthStatus, String> {
     let client_id = cfg.client_id();
-    let logged_in = rustify_auth::is_logged_in();
-    let name = if logged_in && !client_id.is_empty() {
-        tauri::async_runtime::spawn_blocking(move || fetch_name(&client_id)).await.ok().flatten()
-    } else {
-        None
-    };
+    // Client ID yoksa (ayar dosyası silinmiş, oturum kasada kalmış) oturum yenilenemez: giriş ekranından başlanır.
+    let logged_in = !client_id.is_empty() && rustify_auth::is_logged_in();
+    let name = if logged_in { tauri::async_runtime::spawn_blocking(move || fetch_name(&client_id)).await.ok().flatten() } else { None };
     Ok(AuthStatus { has_client_id: !cfg.client_id().is_empty(), logged_in, needs_permissions: rustify_auth::needs_new_permissions(), name })
 }
 
@@ -195,10 +192,10 @@ async fn add_to_queue(cfg: State<'_, ConfigStore>, device_id: String, uri: Strin
     api(&cfg, move |t| rustify_api::add_to_queue(t, &device_id, &uri)).await
 }
 
-/// Şarkı sözü (LRCLIB). Bulunamazsa `null`. Servise yalnızca sanatçı/şarkı/albüm adı ve süre gider.
+/// Şarkı sözü (LRCLIB). Bulunamazsa `null`. Servise yalnızca sanatçı ve şarkı adı gider.
 #[tauri::command]
-async fn lyrics(artist: String, title: String, album: String, duration_ms: u64) -> Result<Option<rustify_api::Lyrics>, String> {
-    blocking(move || rustify_api::fetch_lyrics(&artist, &title, &album, duration_ms / 1000)).await?
+async fn lyrics(artists: Vec<String>, title: String, duration_ms: u64) -> Result<Option<rustify_api::Lyrics>, String> {
+    blocking(move || rustify_api::fetch_lyrics(&artists, &title, duration_ms / 1000)).await?
 }
 
 /// Sanatçı tanıtım yazısı (Vikipedi). Güvenilir eşleşme yoksa `null`.
@@ -214,10 +211,12 @@ async fn search(cfg: State<'_, ConfigStore>, query: String) -> Result<rustify_ap
 
 /* ---------- Çalma (Spotify Web Playback SDK arayüzde çalışır; burası yalnızca token ve kumanda) ---------- */
 
-/// SDK'nın ihtiyaç duyduğu geçerli erişim anahtarı.
+/// SDK'nın ihtiyaç duyduğu geçerli erişim anahtarı. `rejected`: SDK'nın reddettiği anahtar; yenisi alınır.
 #[tauri::command]
-async fn web_token(cfg: State<'_, ConfigStore>) -> Result<String, String> {
-    api(&cfg, |t| Ok(t.to_string())).await
+async fn web_token(cfg: State<'_, ConfigStore>, rejected: Option<String>) -> Result<String, String> {
+    let Some(old) = rejected else { return api(&cfg, |t| Ok(t.to_string())).await };
+    let client_id = cfg.client_id();
+    blocking(move || rustify_auth::renew_after_rejection(&client_id, &old).map_err(|e| e.to_string())).await?
 }
 
 #[tauri::command]

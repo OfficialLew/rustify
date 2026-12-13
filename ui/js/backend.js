@@ -33,7 +33,7 @@ export const topArtists = (range) => call("top_artists", { range });
 export const topTracks = (range) => call("top_tracks", { range });
 export const queue = () => call("queue");
 export const devices = () => call("devices");
-export const lyrics = (t) => call("lyrics", { artist: t.artists[0]?.name ?? "", title: t.title, album: t.album.name, durationMs: t.durationMs });
+export const lyrics = (t) => call("lyrics", { artists: t.artists.map((a) => a.name), title: t.title, durationMs: t.durationMs });
 export const artistBio = (name) => call("artist_bio", { name, english: lang() === "en" });
 export const setTrayLanguage = (l) => call("set_tray_language", { lang: l }).catch(() => {});
 export const systemSettings = () => call("system_settings");

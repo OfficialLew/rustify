@@ -68,7 +68,7 @@ const EN = {
   // Oynatıcı
   "Önceki": "Previous", "Oynat": "Play", "Sonraki": "Next", "Tekrarla": "Repeat", "Duraklat": "Pause", "İlerleme": "Progress", "Ses": "Volume",
   "Sesi aç": "Unmute", "Sesi kapat": "Mute", "Şu an çalan": "Now Playing", "Şarkı sözleri": "Lyrics", "Kuyruk": "Queue", "Cihazlar": "Devices", "Kapat": "Close",
-  "Bu şarkı için söz bulunamadı.": "No lyrics found for this song.", "Şimdi çalıyor": "Now playing", "Sıradakiler": "Up next", "Sırada başka şarkı yok.": "Nothing else in the queue.",
+  "Bu şarkı için söz bulunamadı.": "No lyrics found for this song.", "Bu parça enstrümantal, sözü yok.": "This track is instrumental, it has no lyrics.","Şimdi çalıyor": "Now playing", "Sıradakiler": "Up next", "Sırada başka şarkı yok.": "Nothing else in the queue.",
   "Bilgisayar": "Computer", "Telefon": "Phone", "TV": "TV", "Yayın cihazı": "Cast device", "Hoparlör": "Speaker", "Ses sistemi": "Audio system", "Ses adaptörü": "Audio adapter", "Oyun konsolu": "Game console", "Araba": "Car", "Medya kutusu": "Set-top box", "Cihaz": "Device",
   "Şu an çalıyor": "Playing now", "Bu bilgisayar": "This computer", "Cihaz bulunamadı.": "No devices found.", "Telefonunda ya da başka bir cihazda Spotify açıksa burada görünür.": "If Spotify is open on your phone or another device, it shows up here.", "Yenile": "Refresh",
   "Çalan cihaz: {name}": "Playing on: {name}", "{name} cihazında çalıyor": "Playing on {name}",
@@ -94,7 +94,7 @@ const EN = {
   // Oynatıcı hataları
   "Spotify oynatıcı bileşeni yüklenemedi. İnternet bağlantını kontrol et.": "Couldn't load the Spotify player. Check your internet connection.",
   "Oynatıcı başlatılamadı: {msg}": "Couldn't start the player: {msg}", "Spotify oturumu ses için yetersiz. Çıkış yapıp yeniden giriş yap.": "Your Spotify session isn't enough for audio. Sign out and sign in again.",
-  "Çalma hatası: {msg}": "Playback error: {msg}", "Spotify oynatıcısına bağlanılamadı.": "Couldn't connect to the Spotify player.",
+  "Çalma hatası: {msg}": "Playback error: {msg}", "Spotify oynatıcısına bağlanılamadı.": "Couldn't connect to the Spotify player.", "Oynatıcıya bağlanılamadı, yeniden deneniyor…": "Couldn't connect to the player, trying again…", "Oynatıcıya bağlanılıyor…": "Connecting to the player…", "İnternet bağlantını kontrol et.": "Check your internet connection.",
   "Oynatıcı zamanında hazır olmadı. Tekrar dene.": "The player wasn't ready in time. Try again.",
   // Beğenme, menü, çalma listesi düzenleme
   "Beğen": "Like", "Beğenmekten vazgeç": "Unlike", "Diğer": "More", "Vazgeç": "Cancel", "Tamam": "OK", "Kaydet": "Save", "Sil": "Delete", "Oluştur": "Create",
@@ -156,7 +156,10 @@ export function tError(msg) {
   if (msg === "Oturum süresi doldu. Yeniden giriş yap.") window.dispatchEvent(new Event("rustify:session-expired"));
   if (lang() !== "en" || typeof msg !== "string") return msg;
   if (EN[msg]) return EN[msg];
-  for (const [re, out] of EN_PATTERNS) if (re.test(msg)) return msg.replace(re, out);
+  for (const [re, out] of EN_PATTERNS) {
+    const m = msg.match(re);
+    if (m) return out.replace("$1", () => (m[1] === undefined ? "" : tError(m[1]))); // içteki ileti de çevrilir
+  }
   return msg;
 }
 
