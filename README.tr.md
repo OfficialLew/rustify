@@ -36,7 +36,7 @@ Windows 11 için Rust ve Tauri ile yazılmış, hafif ve şık bir Spotify istem
 - GitHub sürümlerinden imzalı otomatik güncelleme (kurmadan önce sorar, kapatılabilir)
 - Medya tuşları ve Windows medya kartı, sistem tepsisi, bildirimler, Windows ile başlama
 - Türkçe ve İngilizce, koyu ve açık tema
-- Küçük: kurulum dosyası yaklaşık 2 MB
+- Küçük: kurulum dosyası yaklaşık 3 MB
 
 ## İndirme
 
