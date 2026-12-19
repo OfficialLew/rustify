@@ -14,6 +14,8 @@
 
 Windows 11 için Rust ve Tauri ile yazılmış, hafif ve şık bir Spotify istemcisi.
 
+https://github.com/user-attachments/assets/ff30c262-9c40-441c-91fb-221725d40bff
+
 <p align="center">
   <img src="docs/screenshot-nowplaying.png" alt="Kapaktan renklerle Şimdi Çalıyor ekranı" width="49%">
   <img src="docs/screenshot-artist.png" alt="Oynatıcı çubuğuyla sanatçı sayfası" width="49%">
