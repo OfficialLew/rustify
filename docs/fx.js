@@ -124,10 +124,37 @@
     targets.forEach(function (el) { io.observe(el); });
   }
 
+  /* ---------------- promo video: sound button, pause when not visible ---------------- */
+  var video = document.querySelector(".shot-hero video");
+  if (video) {
+    var btn = document.querySelector(".shot-hero .sound");
+    var setLabel = function () {
+      var on = !video.muted;
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.classList.toggle("on", on);
+      btn.querySelector(".txt").textContent = btn.getAttribute(on ? "data-on" : "data-off");
+    };
+    btn.addEventListener("click", function () {
+      video.muted = !video.muted;
+      if (!video.muted) { video.currentTime = 0; video.play(); } // with sound, start from the beginning
+      setLabel();
+    });
+    // clicking the video pauses / plays it
+    video.addEventListener("click", function () {
+      if (video.paused) { delete video.dataset.userPaused; video.play(); } else { video.dataset.userPaused = "1"; video.pause(); }
+    });
+    if (reduce) { video.removeAttribute("autoplay"); video.pause(); video.controls = true; }
+    else if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { if (!video.dataset.userPaused) video.play().catch(function () {}); } else video.pause(); });
+      }, { threshold: 0.25 }).observe(video);
+    }
+  }
+
   /* ---------------- light tilt on the hero screenshot ---------------- */
   var hero = document.querySelector(".shot-hero");
   if (hero && !reduce && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-    var img = hero.querySelector("img");
+    var img = hero.querySelector("img, video");
     hero.addEventListener("mousemove", function (e) {
       var r = hero.getBoundingClientRect();
       var px = (e.clientX - r.left) / r.width - 0.5;
