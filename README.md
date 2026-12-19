@@ -36,7 +36,7 @@ A lightweight, good-looking Spotify client for Windows 11, built with Rust and T
 - Signed automatic updates from GitHub releases (asks before installing, can be switched off)
 - Media keys and the Windows media overlay, tray icon, notifications, start with Windows
 - English and Turkish, dark and light theme
-- Small: the installer is about 2 MB
+- Small: the installer is about 3 MB
 
 ## Download
 
