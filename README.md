@@ -14,6 +14,8 @@
 
 A lightweight, good-looking Spotify client for Windows 11, built with Rust and Tauri.
 
+https://github.com/user-attachments/assets/fbece545-a155-4e0f-ad38-b3522170b614
+
 <p align="center">
   <img src="docs/screenshot-nowplaying.png" alt="Now Playing with colors from the cover" width="49%">
   <img src="docs/screenshot-artist.png" alt="Artist page with the player bar" width="49%">
