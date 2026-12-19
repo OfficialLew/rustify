@@ -1,0 +1,4 @@
+# GitHub language stats: count only the app itself.
+# The website (docs/) and the promo-video tools (marketing/) are not part of the app.
+docs/** linguist-documentation
+marketing/** linguist-documentation
