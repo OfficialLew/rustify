@@ -64,7 +64,18 @@ h1 { font-size: clamp(40px, 7vw, 68px); line-height: 1.05; margin: 22px 0 14px; 
 .pill { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 5px 14px; font-size: 14px; color: var(--muted); }
 
 .shot-hero { margin: 44px auto 0; max-width: 960px; }
-.shot-hero img { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); display: block; }
+.shot-hero img, .shot-hero video { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); display: block; background: #0b0b0f; }
+.shot-hero { position: relative; }
+.shot-hero video { aspect-ratio: 16 / 9; cursor: pointer; }
+.shot-hero .sound { position: absolute; right: 14px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 11px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(12, 12, 16, .62); color: #fff; font: inherit; font-size: 14px;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; transition: background .2s, border-color .2s; }
+.shot-hero .sound:hover { background: rgba(226, 99, 45, .55); border-color: rgba(240, 138, 75, .7); }
+.shot-hero .sound:focus-visible { outline: 2px solid var(--accent2, #f08a4b); outline-offset: 2px; }
+/* speaker icon: muted shows a cross, playing shows waves */
+.shot-hero .sound .ico { width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--spk) center / contain no-repeat; mask: var(--spk) center / contain no-repeat;
+  --spk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H2v6h4l5 4z'/%3E%3Cpath d='m23 9-6 6M17 9l6 6'/%3E%3C/svg%3E"); }
+.shot-hero .sound.on .ico { --spk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H2v6h4l5 4z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14'/%3E%3C/svg%3E"); }
 
 /* sections */
 section { padding: 64px 0 8px; }

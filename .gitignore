@@ -13,3 +13,7 @@ desktop.ini
 
 # Local logs
 *.log
+
+# Rendered marketing videos (large files)
+/marketing/out/
+/marketing/video/data/

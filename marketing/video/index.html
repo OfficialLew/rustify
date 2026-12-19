@@ -1,0 +1,594 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rustify promo</title>
+<!--
+  Wordless promo video, drawn frame by frame: window.seek(t) puts every element where it
+  belongs at second t, so render.mjs can capture any frame. Open in a browser to watch it
+  live (space = pause, arrows = skip, ?lang=tr for Turkish).
+-->
+<style>
+  :root { --accent: #e2632d; --accent2: #f08a4b; --text: #f3f3f6; --muted: #a3a3b2; --heart: #f45b7a; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b0b0f; }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  #aurora { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0,0,0,.55) 100%); pointer-events: none; }
+  .scene { position: absolute; inset: 0; display: none; }
+  .center { position: absolute; left: 0; right: 0; text-align: center; }
+
+  /* icon: replica of the app icon so its bars can move */
+  .icon { position: absolute; border-radius: 22.5%; background: linear-gradient(150deg, #f7a77c 0%, #ea6e3c 45%, #c4441c 100%);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -6px 18px rgba(120,30,0,.35), 0 30px 80px rgba(226,99,45,.45); }
+  .icon i { position: absolute; width: 7.2%; border-radius: 99px; background: #fff; top: 50%; transform: translate(-50%, -50%); }
+
+  .word { display: inline-block; }
+  h1.brand { font-size: 168px; font-weight: 700; letter-spacing: -5px; line-height: 1; }
+  .tag { font-size: 44px; color: #d6d6de; font-weight: 400; letter-spacing: -.3px; }
+
+  .headline { font-size: 92px; font-weight: 700; letter-spacing: -2.5px; line-height: 1.05; }
+  .card { position: absolute; width: 460px; height: 270px; border-radius: 32px; padding: 44px 44px;
+    background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 30px 80px rgba(0,0,0,.45); backdrop-filter: blur(18px); }
+  .card b { display: block; font-size: 92px; font-weight: 700; letter-spacing: -3px; line-height: 1.05; color: #fff; }
+  .card b em { font-style: normal; color: var(--accent2); }
+  .card span { display: block; margin-top: 18px; font-size: 32px; color: #c9c9d3; }
+
+  .caption { position: absolute; left: 0; right: 0; top: 64px; text-align: center; font-size: 60px; font-weight: 700; letter-spacing: -1.5px; }
+  .win { position: absolute; width: 1182px; height: 792px; transform-origin: 0 0; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 40px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.08); background: #1a1a22; }
+  /* the real app runs in the iframe; the bar above it copies the Windows 11 title bar */
+  .titlebar { position: absolute; left: 0; top: 0; width: 1182px; height: 32px; background: #202020; display: flex; align-items: center;
+    font: 12px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #fff; }
+  .titlebar .ico { width: 16px; height: 16px; margin: 0 8px 0 10px; border-radius: 4px; background: linear-gradient(150deg, #f7a77c, #ea6e3c 45%, #c4441c); position: relative; }
+  .titlebar .ico i { position: absolute; top: 50%; width: 1.6px; border-radius: 1px; background: #fff; transform: translateY(-50%); }
+  .titlebar svg { position: absolute; top: 11px; width: 10px; height: 10px; stroke: #fff; stroke-width: 1; fill: none; }
+  .win iframe { position: absolute; left: 0; top: 32px; width: 1182px; height: 760px; border: 0; background: #121216; }
+  .ripple { position: absolute; z-index: 5; border-radius: 50%; border: 3px solid rgba(255,255,255,.9); transform: translate(-50%, -50%); pointer-events: none; }
+  #cursor { position: absolute; left: 0; top: 0; width: 34px; height: 34px; z-index: 10; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); transform-origin: 4px 3px; pointer-events: none; }
+  .scene, .caption, .lyrics { pointer-events: none; }
+  .glow { position: absolute; display: none; border-radius: 50%; width: 1800px; height: 1280px; mix-blend-mode: screen; }
+
+  .tag, .url, .foot, .caption, .headline { text-shadow: 0 2px 24px rgba(0,0,0,.65), 0 1px 3px rgba(0,0,0,.5); }
+  .lyrics { position: absolute; z-index: 2; width: 520px; height: 640px; border-radius: 30px; overflow: hidden;
+    background: linear-gradient(160deg, rgba(40,26,40,.82), rgba(20,18,30,.88)); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 40px 120px rgba(0,0,0,.6); backdrop-filter: blur(24px); }
+  .lyrics .head { position: absolute; left: 44px; top: 36px; font-size: 26px; font-weight: 600; color: #fff; letter-spacing: .5px; display: flex; align-items: center; gap: 12px; }
+  .lyrics .head svg { width: 30px; height: 30px; }
+  .lyrics .clip { position: absolute; left: 0; right: 0; top: 96px; bottom: 24px; overflow: hidden;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 18%, #000 82%, transparent 100%); }
+  .lyrics .lines { position: absolute; left: 44px; right: 44px; top: -96px; }
+  .endglow { position: absolute; left: 50%; top: 560px; width: 1500px; height: 760px; transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse at center, rgba(11,11,15,.82) 0%, rgba(11,11,15,.55) 45%, rgba(11,11,15,0) 72%); }
+  .lyrics .line { position: absolute; left: 0; height: 26px; border-radius: 13px; background: #fff; transform-origin: 0 50%; }
+  .lyrics .fade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(26,20,32,1) 0, rgba(26,20,32,0) 26%, rgba(26,20,32,0) 74%, rgba(22,18,30,1) 100%); }
+
+  .tile { position: absolute; width: 380px; height: 230px; border-radius: 28px; padding: 36px;
+    background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.025)); border: 1px solid rgba(255,255,255,.11);
+    box-shadow: 0 24px 60px rgba(0,0,0,.4); }
+  .tile .ic { width: 76px; height: 76px; border-radius: 20px; display: grid; place-items: center;
+    background: linear-gradient(150deg, rgba(240,138,75,.28), rgba(226,99,45,.12)); border: 1px solid rgba(240,138,75,.35); }
+  .tile svg { width: 42px; height: 42px; fill: none; stroke: #ffb48a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tile span { display: block; margin-top: 30px; font-size: 32px; font-weight: 600; line-height: 1.2; letter-spacing: -.3px; }
+
+  .kin { position: absolute; left: 0; right: 0; top: 50%; text-align: center; font-size: 200px; font-weight: 800; letter-spacing: -7px; line-height: 1; }
+  .kin.acc { background: linear-gradient(100deg, #ffd0b0, #f08a4b 45%, #e2632d); -webkit-background-clip: text; color: transparent; }
+
+  .btn { display: inline-flex; align-items: center; gap: 18px; padding: 26px 52px; border-radius: 999px; font-size: 40px; font-weight: 700; color: #fff;
+    background: linear-gradient(180deg, #f08a4b, #e2632d); box-shadow: 0 20px 60px rgba(226,99,45,.5), inset 0 1px 0 rgba(255,255,255,.35); }
+  .btn svg { width: 40px; height: 40px; }
+  .url { font-size: 36px; color: #d6d6de; letter-spacing: .3px; }
+  .foot { font-size: 24px; color: #8d8d9c; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="aurora" width="960" height="540"></canvas>
+  <div class="vignette"></div>
+
+  <!-- 1. intro -->
+  <section class="scene" id="s1">
+    <div class="icon" id="s1icon"></div>
+    <div class="center" style="top:560px"><h1 class="brand" id="s1brand"></h1></div>
+    <div class="center tag" style="top:760px" id="s1tag"></div>
+  </section>
+
+  <!-- 2. small download -->
+  <section class="scene" id="s2">
+    <div class="center headline" style="top:240px" id="s2head"></div>
+    <div class="card" id="c1"><b id="c1num">2.8 <em>MB</em></b><span data-t="c1"></span></div>
+    <div class="card" id="c2"><b>Rust</b><span data-t="c2"></span></div>
+    <div class="card" id="c3"><b>Win<em>11</em></b><span data-t="c3"></span></div>
+  </section>
+
+  <!-- 3-5. the app -->
+  <section class="scene" id="s3">
+    <div class="caption" id="cap1" data-t="cap1"></div>
+    <div class="caption" id="cap2" data-t="cap2"></div>
+    <div class="caption" id="cap3" data-t="cap3"></div>
+    <div class="caption" id="capA" data-t="capA"></div>
+    <div class="glow" id="winglow"></div>
+    <div class="glow" id="wave0"></div>
+    <div class="glow" id="wave1"></div>
+    <div class="lyrics" id="lyr">
+      <div class="clip"><div class="lines" id="lyrLines"></div></div>
+      <div class="head"><svg viewBox="0 0 24 24" fill="none" stroke="#f08a4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span data-t="lyrics"></span></div>
+    </div>
+    <div class="win" id="win" style="pointer-events:auto">
+      <div class="titlebar"><span class="ico"><i style="left:3px;height:4px"></i><i style="left:5.5px;height:7px"></i><i style="left:8px;height:10px"></i><i style="left:10.5px;height:6px"></i><i style="left:13px;height:3.5px"></i></span>Rustify
+        <svg viewBox="0 0 10 10" style="left:1061px"><path d="M0 5.5h10"/></svg>
+        <svg viewBox="0 0 10 10" style="left:1107px"><rect x=".5" y=".5" width="9" height="9" rx="1.5"/></svg>
+        <svg viewBox="0 0 10 10" style="left:1153px"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg>
+      </div>
+      <iframe id="app" scrolling="no"></iframe>
+      <div class="ripple" id="ripple"></div>
+    </div>
+  </section>
+
+  <!-- 6. features -->
+  <section class="scene" id="s6">
+    <div class="center headline" style="top:150px;font-size:80px" id="s6head" data-t="s6head"></div>
+    <div id="tiles"></div>
+  </section>
+
+  <!-- 7. kinetic words -->
+  <section class="scene" id="s7">
+    <div class="kin" id="k1" data-t="k1"></div>
+    <div class="kin" id="k2" data-t="k2"></div>
+    <div class="kin acc" id="k3" data-t="k3"></div>
+  </section>
+
+  <!-- 8. end card -->
+  <section class="scene" id="s8">
+    <div class="endglow" id="s8glow"></div>
+    <div class="icon" id="s8icon"></div>
+    <div class="center" style="top:420px"><h1 class="brand" style="font-size:140px" id="s8brand">Rustify</h1></div>
+    <div class="center tag" style="top:588px;font-size:40px" id="s8tag" data-t="tag"></div>
+    <div class="center" style="top:690px" id="s8btn"><span class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-t="btn"></span></span></div>
+    <div class="center url" style="top:842px" id="s8url">officiallew.github.io/rustify</div>
+    <div class="center foot" style="top:1000px" id="s8foot" data-t="foot"></div>
+  </section>
+
+  <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l15.5 12.2-6.6.9 3.9 7.4-3 1.5-3.8-7.5L3 21z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>
+</div>
+
+<script>
+"use strict";
+const LANG = new URLSearchParams(location.search).get("lang") === "tr" ? "tr" : "en";
+const T = {
+  en: {
+    tag: "A lightweight Spotify client for Windows",
+    s2head: "Small download. All your music.",
+    c1: "installer", c2: "+ Tauri, not Electron", c3: "feels right at home",
+    cap1: "Everything you love, in a cleaner window.",
+    cap2: "Right-click anything.",
+    cap3: "Synced lyrics, line by line.",
+    capA: "Every song brings its own colour.",
+    lyrics: "Lyrics",
+    s6head: "Small app. Full features.",
+    tiles: ["Like songs and albums", "Make and edit playlists", "Spotify Connect", "Media keys and overlay", "Lives in the tray", "Automatic updates", "Light and dark themes", "English and Türkçe"],
+    k1: "Free.", k2: "Open source.", k3: "Yours.",
+    btn: "Download free for Windows",
+    foot: "Independent project, not affiliated with Spotify. Playback needs Spotify Premium.",
+  },
+  tr: {
+    tag: "Windows için hafif Spotify istemcisi",
+    s2head: "Küçük indirme. Bütün müziğin.",
+    c1: "kurulum dosyası", c2: "+ Tauri, Electron değil", c3: "sisteme tam uyumlu",
+    cap1: "Sevdiğin her şey, daha sade bir pencerede.",
+    cap2: "Her şeye sağ tıkla.",
+    cap3: "Satır satır senkron sözler.",
+    capA: "Her şarkı kendi rengini getirir.",
+    lyrics: "Sözler",
+    s6head: "Küçük uygulama. Tam özellik.",
+    tiles: ["Şarkı ve albüm beğen", "Çalma listesi oluştur, düzenle", "Spotify Connect", "Medya tuşları", "Sistem tepsisinde çalışır", "Otomatik güncelleme", "Açık ve koyu tema", "Türkçe ve İngilizce"],
+    k1: "Ücretsiz.", k2: "Açık kaynak.", k3: "Senin.",
+    btn: "Windows için ücretsiz indir",
+    foot: "Bağımsız bir projedir, Spotify ile bağlantılı değildir. Çalmak için Spotify Premium gerekir.",
+  },
+}[LANG];
+document.documentElement.lang = LANG;
+window.DURATION = 42;
+
+// ---------- helpers ----------
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const outCubic = (k) => 1 - Math.pow(1 - k, 3);
+const outQuint = (k) => 1 - Math.pow(1 - k, 5);
+const inCubic = (k) => k * k * k;
+const inOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const outBack = (k, s = 1.7) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const css = (el, o) => { for (const k in o) el.style[k] = o[k]; };
+const show = (el, on) => { el.style.display = on ? "block" : "none"; };
+// in/out envelope: 0 before a, rises to 1 by a+inDur, falls to 0 from b-outDur to b
+const env = (t, a, b, inDur = 0.5, outDur = 0.5) => Math.min(outCubic(seg(t, a, a + inDur)), 1 - inCubic(seg(t, b - outDur, b)));
+
+for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
+$("s1tag").textContent = T.tag;
+
+// letters / words that animate one by one
+function split(el, text, unit) {
+  el.textContent = "";
+  return (unit === "word" ? text.split(" ") : [...text]).map((s, i, all) => {
+    const w = document.createElement("span");
+    w.className = "word";
+    w.textContent = s + (unit === "word" && i < all.length - 1 ? " " : "");
+    el.appendChild(w);
+    return w;
+  });
+}
+const brandLetters = split($("s1brand"), "Rustify", "char");
+const s2words = split($("s2head"), T.s2head, "word");
+
+// icon bars
+const BARS = [[0.20, 0.25], [0.35, 0.45], [0.50, 0.64], [0.65, 0.37], [0.80, 0.21]];
+function makeIcon(el, size) {
+  css(el, { width: size + "px", height: size + "px" });
+  return BARS.map(([x]) => { const b = document.createElement("i"); b.style.left = x * 100 + "%"; el.appendChild(b); return b; });
+}
+const icon1 = makeIcon($("s1icon"), 230), icon8 = makeIcon($("s8icon"), 170);
+function bars(list, t, amt) {
+  list.forEach((b, i) => {
+    const wob = Math.sin(t * 5.1 + i * 1.7) * 0.5 + Math.sin(t * 8.3 + i * 0.9) * 0.3;
+    b.style.height = clamp(BARS[i][1] * (1 + amt * wob * 0.45), 0.1, 0.8) * 100 + "%";
+  });
+}
+
+// feature tiles
+const ICONS = [
+  '<path d="M12 20s-7-4.3-9.3-8.6C1.1 8.3 3 4.8 6.5 4.8c2.1 0 3.6 1.3 5.5 3.4 1.9-2.1 3.4-3.4 5.5-3.4 3.5 0 5.4 3.5 3.8 6.6C19 15.7 12 20 12 20z"/>',
+  '<path d="M3 6h13M3 11h13M3 16h8M18 13v8M14 17h8"/>',
+  '<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 9 9M2 16a5 5 0 0 1 5 5M2 20.5h.01"/>',
+  '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9.5v5M10 9.5l4 2.5-4 2.5zM17 9.5v5"/>',
+  '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M16 12h2"/>',
+  '<path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1L20.5 8.5M20.5 3.5v5h-5"/>',
+  '<path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/>',
+  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+];
+const tiles = T.tiles.map((label, i) => {
+  const d = document.createElement("div");
+  d.className = "tile";
+  d.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24">${ICONS[i]}</svg></div><span></span>`;
+  d.querySelector("span").textContent = label;
+  $("tiles").appendChild(d);
+  const col = i % 4, row = Math.floor(i / 4);
+  css(d, { left: 960 - (4 * 380 + 3 * 36) / 2 + col * (380 + 36) + "px", top: 340 + row * (230 + 36) + "px" });
+  const paths = [...d.querySelectorAll("path, rect, circle")];
+  paths.forEach((p) => { p.style.strokeDasharray = "100"; p.setAttribute("pathLength", "100"); });
+  return { el: d, paths };
+});
+
+// lyric lines (no real words: bars that light up in time)
+const LINE_W = [0.82, 0.64, 0.9, 0.55, 0.74, 0.86, 0.6, 0.78, 0.7, 0.88, 0.58, 0.8];
+const lyricLines = LINE_W.map((w) => { const l = document.createElement("div"); l.className = "line"; l.style.width = w * 432 + "px"; $("lyrLines").appendChild(l); return l; });
+
+// ---------- aurora (same shader as the site, driven by the frame time) ----------
+const AUR1 = [0x9a / 255, 0x2f / 255, 0x08 / 255], AUR2 = [0xe2 / 255, 0x50 / 255, 0x1c / 255];
+const aurora = (() => {
+  const canvas = $("aurora");
+  const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return () => {};
+  const V = "#version 300 es\nconst vec2 P[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));void main(){gl_Position=vec4(P[gl_VertexID],0.,1.);}";
+  const F = `#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform float uTime; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uBg; uniform float uGain;
+out vec4 o;
+const vec2 CENTRE=vec2(-0.62,0.24); const float TILT=0.6, ZOOM=1.05, THETA=2.13, SHEAR=0.963, SHRINK=0.953;
+const vec2 WARP_FREQ=vec2(0.42,2.4), WARP_AMP=vec2(0.13,0.027), ASPECT=vec2(2.1,0.17);
+const float OFFSET=0.36, GLOW=0.0021, SOFT=0.0019, FALLOFF=0.37, PHASE=12.0, CYCLE=0.16, HUE_TRAVEL=2.0;
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+void main(){
+  vec2 pos=(gl_FragCoord.xy-0.5*uRes)/uRes.y;
+  pos=rot(-3.14159265)*pos;
+  float t=uTime*0.49+PHASE;
+  float breath=(-sin(uTime*0.735)+sin(uTime*0.49+1.0))*0.25+0.5;
+  vec2 u=rot(TILT)*((pos-CENTRE)*(ZOOM-breath*0.085));
+  mat2 fold=mat2(cos(THETA),sin(THETA),-SHEAR,cos(THETA));
+  vec3 col=vec3(0.);
+  for(float i=1.;i<=64.;i+=1.){
+    u.x-=sin(u.y*WARP_FREQ.x+t+i*0.007)*WARP_AMP.x;
+    u.y-=sin(u.x*WARP_FREQ.y-t+i*0.02)*WARP_AMP.y;
+    u=fold*u*SHRINK;
+    vec2 q=(u-vec2(OFFSET+breath*0.1,0.))*ASPECT;
+    float g=GLOW/(dot(q,q)+SOFT)*(0.25+breath*0.4);
+    float r=length(u);
+    float k=sin(i*CYCLE+t*1.2+r*HUE_TRAVEL)*0.5+0.5;
+    col+=g*mix(uC1,uC2,k)*(0.62+0.5*k)*exp2(-r*FALLOFF);
+  }
+  vec3 x=max(col*0.36,0.);
+  col=(x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14);
+  col=pow(clamp(col,0.,1.),vec3(0.85,0.92,0.98));
+  col*=uGain;
+  o=vec4(uBg+col*(1.-uBg),1.);
+}`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(s)); return s; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, V)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, F)); gl.linkProgram(p); gl.useProgram(p);
+  gl.bindVertexArray(gl.createVertexArray());
+  const U = (n) => gl.getUniformLocation(p, n);
+  gl.uniform3f(U("uBg"), 0x0b / 255, 0x0b / 255, 0x0f / 255);
+  return (time, gain, c1 = AUR1, c2 = AUR2) => {
+    gl.uniform3f(U("uC1"), ...c1);
+    gl.uniform3f(U("uC2"), ...c2);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(U("uRes"), canvas.width, canvas.height);
+    gl.uniform1f(U("uTime"), time);
+    gl.uniform1f(U("uGain"), gain);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+})();
+
+// ---------- the live app (real interface in the iframe, fed by fake-tauri.js) ----------
+// While rendering, the app's clock (vclock.js) moves only with the video's frames, and render.mjs
+// sends real mouse and keyboard input where window.inputFor(t) says, so hover, menus and
+// transitions in the app are its own.
+const RENDER = new URLSearchParams(location.search).has("render");
+const APP = $("app");
+const appWin = () => APP.contentWindow, appDoc = () => APP.contentDocument;
+let appReady = false;
+APP.addEventListener("load", async () => {
+  const w = appWin(), tick = (ms) => (w.__vt ? w.__vt.advance(ms) : new Promise((r) => setTimeout(r, ms)));
+  for (let i = 0; i < 400 && !appDoc().querySelector(".sidebar"); i++) await tick(50);
+  // start on the empty search page
+  [...appDoc().querySelectorAll(".sidebar button")].find((b) => /^(Search|Ara)$/.test(b.textContent.trim()))?.click();
+  for (let i = 0; i < 30; i++) await tick(100);
+  await Promise.race([w.__videoPreload, new Promise((r) => setTimeout(r, 20000))]);
+  // the colours the app will pick from the next covers (its own code), made bolder for the glow outside the window
+  try {
+    const m = await w.eval('import("/ui/js/ambient.js")');
+    for (const src of w.__videoNextCovers ?? []) {
+      const img = new w.Image(); img.crossOrigin = "anonymous"; img.src = src; await img.decode();
+      WAVE_COL.push(m.vivid(m.paletteFromImage(img)).map((c) => bold(c)));
+    }
+  } catch (e) { console.warn(e); }
+  appReady = true;
+});
+APP.src = `/ui/index.html?video=1&lang=${LANG}${RENDER ? "&vt=1" : ""}`;
+
+// window geometry: window pixels (title bar included) -> screen
+let WX = 0, WY = 0, WS = 1;
+const toScreen = (x, y) => [WX + x * WS, WY + y * WS];
+// The colour part (songs changing in "Now playing") was added later: from 18.6 s the rest of the
+// video waits HOLD seconds, so the later scenes keep their own times and use remap(t).
+const HOLD = 4, HOLD_AT = 18.6;
+const remap = (t) => (t < HOLD_AT ? t : t < HOLD_AT + HOLD ? HOLD_AT : t - HOLD);
+const NEXT_AT = [19.55, 21.35];
+const WAVE_COL = []; // per song change: [[r,g,b], [r,g,b]]
+// same hue, more saturation and light, so the colour reads clearly on the dark background
+function bold([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+  const s = d ? 0.82 : 0, l = 0.56;
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [a, b2, e] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [a, b2, e].map((v) => Math.round((v + m) * 255));
+}
+// colour of the glow at time t: fades from one song's colours to the next like the app does
+function glowCol(t, which) {
+  const base = [AUR2.map((v) => v * 255), AUR1.map((v) => v * 255)][which];
+  let col = base;
+  NEXT_AT.forEach((tc, i) => { const p = WAVE_COL[i]; if (p) { const k = inOut(seg(t, tc + 0.1, tc + 1.4)); col = col.map((v, j) => lerp(v, p[which][j], k)); } });
+  return col.map(Math.round);
+}
+function geometry(t) {
+  const u = remap(t);
+  const fly = seg(t, 9.15, 10.45), side = inOut(seg(u, 18.7, 19.6)), out = inCubic(seg(u, 24.6, 25.35));
+  // a small push each time the song changes
+  const bump = NEXT_AT.reduce((s, tc) => s + 0.012 * Math.sin(Math.PI * seg(t, tc, tc + 0.5)), 0);
+  WS = lerp(1.05, 0.98, side) * (1 + bump);
+  WX = lerp(960 - 1182 * 1.05 / 2, 150, side);
+  WY = lerp(205, 236, side) + (1 - outQuint(fly)) * 520 + out * 80;
+  return { fly, out };
+}
+
+// what the cursor does, in app pixels; targets are looked up in the app when each move starts
+const pick = (sel, re) => { const all = [...appDoc().querySelectorAll(sel)]; return re ? all.find((e) => re.test(e.textContent.trim())) : all[0]; };
+const centre = (el, dx = 0, dy = 0) => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left + r.width / 2 + dx, r.top + r.height / 2 + dy]; };
+const START = [760, 600];
+const MOVES = [
+  [10.75, 11.3, () => centre(pick(".content input"), -60)],                  // search box
+  [12.95, 13.5, () => centre(pick(".artist-grid .card .title"))],             // the artist in the results
+  [14.25, 14.8, () => centre(pick(".content .row .name", /^MY EYES$/), -40)], // a song: click plays it
+  [15.55, 15.95, () => centre(pick(".content .row .name", /^MY EYES$/), 10)],
+  [16.2, 16.65, () => centre(pick(".menu .mi", /^(Like|Beğen)$/), -30)],     // like it from the menu
+  [17.35, 17.9, () => centre(pick(".mini .meta"), -30)],                      // open "Now playing"
+  [18.6, 19.35, () => centre([...appDoc().querySelectorAll(".np button")].find((b) => /^(Next|Sonraki)$/.test(b.getAttribute("aria-label") ?? "")))], // next song
+  [20.3, 20.7, () => { const p = resolved.get(6); return p && [p[0] + 14, p[1] + 8]; }],
+  [20.9, 21.25, () => resolved.get(6)],
+];
+const CLICKS = [[11.4, "left"], [13.6, "left"], [14.9, "left"], [16.05, "right"], [16.9, "left"], [18.0, "left"], [NEXT_AT[0], "left"], [NEXT_AT[1], "left"]];
+const TYPED = { at: 11.6, every: 0.065, text: "travis scott" };
+const resolved = new Map();
+function cursorApp(t) {
+  let pos = START;
+  MOVES.forEach(([a, b, find], i) => {
+    if (t < a) return;
+    if (!resolved.has(i)) resolved.set(i, find() ?? pos);
+    const to = resolved.get(i), k = inOut(seg(t, a, b));
+    pos = [lerp(pos[0], to[0], k), lerp(pos[1], to[1], k)];
+  });
+  return pos;
+}
+const cursorOp = (t) => clamp(Math.min(seg(t, 10.6, 10.85), 1 - seg(t, 21.95, 22.3)));
+const clickAt = (t, tc) => 1 - 0.14 * Math.sin(Math.PI * seg(t, tc - 0.08, tc + 0.12));
+
+let lastInput = -1, mouseAway = true;
+window.inputFor = (t) => {
+  const prev = lastInput, evs = [];
+  lastInput = t;
+  if (t < 10 || t > 22.6) return evs;
+  geometry(t);
+  const [ax, ay] = cursorApp(t), [x, y] = toScreen(ax, ay + 32);
+  if (cursorOp(t) > 0) { evs.push({ type: "mouseMoved", x, y }); mouseAway = false; }
+  else if (!mouseAway) { evs.push({ type: "mouseMoved", x: 4, y: 4 }); mouseAway = true; }
+  for (const [tc, button] of CLICKS) if (tc > prev && tc <= t) evs.push({ type: "mousePressed", x, y, button, clickCount: 1 }, { type: "mouseReleased", x, y, button, clickCount: 1 });
+  [...TYPED.text].forEach((ch, i) => { const tc = TYPED.at + i * TYPED.every; if (tc > prev && tc <= t) evs.push({ type: "text", text: ch }); });
+  return evs;
+};
+
+// ---------- scenes ----------
+function scene1(t) {
+  const on = t < 4.7; show($("s1"), on); if (!on) return;
+  const out = inCubic(seg(t, 3.9, 4.6));
+  const k = seg(t, 0.25, 1.15);
+  const s = lerp(0.35, 1, outBack(k, 2.2)) * (1 + out * 0.15);
+  css($("s1icon"), { left: 960 - 115 + "px", top: 260 + "px", opacity: clamp(k * 3) * (1 - out), transform: `translateY(${-out * 60}px) scale(${s}) rotate(${(1 - outCubic(k)) * -14}deg)`, filter: `blur(${out * 12}px)` });
+  bars(icon1, t, seg(t, 0.8, 1.4));
+  brandLetters.forEach((l, i) => {
+    const a = seg(t, 1.0 + i * 0.06, 1.55 + i * 0.06);
+    css(l, { opacity: outCubic(a) * (1 - out), transform: `translateY(${(1 - outQuint(a)) * 90 - out * 60}px)`, filter: `blur(${(1 - a) * 8 + out * 12}px)` });
+  });
+  const g = seg(t, 1.9, 2.6);
+  css($("s1tag"), { opacity: outCubic(g) * (1 - out), transform: `translateY(${(1 - outCubic(g)) * 30 - out * 60}px)`, filter: `blur(${out * 12}px)` });
+}
+
+function scene2(t) {
+  const on = t > 4.3 && t < 9.5; show($("s2"), on); if (!on) return;
+  const out = inCubic(seg(t, 8.8, 9.45));
+  s2words.forEach((w, i) => {
+    const a = seg(t, 4.45 + i * 0.09, 5.05 + i * 0.09);
+    css(w, { opacity: outCubic(a) * (1 - out), transform: `translateY(${(1 - outQuint(a)) * 70 - out * 40}px)`, filter: `blur(${(1 - a) * 10 + out * 10}px)` });
+  });
+  ["c1", "c2", "c3"].forEach((id, i) => {
+    const a = seg(t, 5.25 + i * 0.18, 5.95 + i * 0.18);
+    const x = 960 - (3 * 460 + 2 * 44) / 2 + i * 504;
+    css($(id), { left: x + "px", top: "520px", opacity: clamp(a * 2.5) * (1 - out), transform: `translateY(${(1 - outBack(a, 1.4)) * 140 + out * 50}px) scale(${lerp(0.9, 1, outCubic(a)) - out * 0.05})` });
+  });
+  const n = lerp(0, 2.8, outCubic(seg(t, 5.3, 6.7)));
+  $("c1num").firstChild.nodeValue = (LANG === "tr" ? n.toFixed(1).replace(".", ",") : n.toFixed(1)) + " ";
+}
+
+function scene3(t) {
+  const u = remap(t);
+  const on = t > 9.1 && u < 25.4; show($("s3"), on); if (!on) { $("cursor").style.display = "none"; return; }
+  // window position: centred, then slides left for the lyrics card
+  const { fly, out } = geometry(t);
+  css($("win"), { left: "0px", top: "0px", opacity: clamp(fly * 2) * (1 - out),
+    transform: `translate(${WX}px, ${WY}px) perspective(1800px) rotateX(${(1 - outCubic(fly)) * 28}deg) scale(${WS})`, filter: out > 0 ? `blur(${out * 10}px)` : "none" });
+
+  // captions
+  const cap = (id, a, b) => { const e = env(t, a, b, 0.6, 0.4); css($(id), { opacity: e, transform: `translateY(${(1 - e) * 26}px)`, filter: `blur(${(1 - e) * 6}px)` }); };
+  cap("cap1", 9.7, 14.95); cap("cap2", 15.15, 18.75); cap("capA", 18.95, 22.65);
+  const e3 = env(u, 19.2, 24.9, 0.6, 0.4); css($("cap3"), { opacity: e3, transform: `translateY(${(1 - e3) * 26}px)`, filter: `blur(${(1 - e3) * 6}px)` });
+
+  // cursor sprite where the real mouse is
+  const [ax, ay] = cursorApp(t), [sx, sy] = toScreen(ax, ay + 32), op = cursorOp(t) * (1 - out);
+  const press = CLICKS.reduce((s, [tc]) => s * clickAt(t, tc), 1);
+  css($("cursor"), { display: op > 0 ? "block" : "none", opacity: op, transform: `translate(${sx - 4}px, ${sy - 3}px) scale(${press})` });
+
+  // click ripples
+  const rip = CLICKS.find(([tc]) => t >= tc && t < tc + 0.5);
+  if (rip) {
+    const k = seg(t, rip[0], rip[0] + 0.5), [rx, ry] = cursorApp(rip[0]);
+    css($("ripple"), { display: "block", left: rx + "px", top: ry + 32 + "px", width: 20 + k * 70 + "px", height: 20 + k * 70 + "px", opacity: 1 - k });
+  } else $("ripple").style.display = "none";
+
+  // colour waves: each new song sends a ring of its cover colour out from the window
+  const [wcx, wcy] = toScreen(591, 396);
+  NEXT_AT.forEach((tc, i) => {
+    const k = seg(t, tc + 0.12, tc + 2.3), el = $("wave" + i);
+    if (k <= 0 || k >= 1 || !WAVE_COL[i]) { el.style.display = "none"; return; }
+    const [c, c2] = WAVE_COL[i], r = lerp(420, 2100, outCubic(k));
+    css(el, { display: "block", left: wcx - r + "px", top: wcy - r + "px", width: 2 * r + "px", height: 2 * r + "px", opacity: Math.min(1, k * 6) * Math.pow(1 - k, 1.3),
+      background: `radial-gradient(circle, rgba(${c2},0) 46%, rgba(${c2},.35) 56%, rgba(${c},.85) 63%, rgba(${c},.25) 69%, rgba(${c},0) 75%)` });
+  });
+  const glowK = env(t, 19.5, 23.1, 1.2, 0.9), gc = glowCol(t, 0);
+  css($("winglow"), { display: glowK > 0 ? "block" : "none", left: wcx - 900 + "px", top: wcy - 640 + "px", opacity: glowK * 0.8,
+    background: `radial-gradient(ellipse at center, rgba(${gc},.55) 0%, rgba(${gc},.22) 38%, rgba(${gc},0) 68%)` });
+
+  // lyrics card
+  const ly = outCubic(seg(u, 19.2, 20.0));
+  css($("lyr"), { display: ly > 0 ? "block" : "none", left: lerp(1420, 1262, ly) + "px", top: "300px", opacity: ly * (1 - out), transform: `translateY(${out * 80}px) scale(${lerp(0.94, 1, ly)})`, filter: `blur(${out * 10}px)` });
+  // a new line every 0.8 s, scrolling smoothly
+  const pos = clamp((u - 19.9) / 0.8, 0, 6.6);
+  const line = Math.floor(pos) + seg(pos % 1, 0, 0.35);
+  lyricLines.forEach((l, i) => {
+    const d = i - line;
+    const active = 1 - clamp(Math.abs(d));
+    css(l, { top: 320 + d * 64 - 13 + "px", opacity: 0.22 + active * 0.78, transform: `scale(${1 + active * 0.04})`,
+      boxShadow: active > 0.5 ? `0 0 ${24 * active}px rgba(255,180,140,${0.6 * active})` : "none" });
+  });
+}
+
+function scene6(t) {
+  const on = t > 25.1 && t < 30.4; show($("s6"), on); if (!on) return;
+  const out = inCubic(seg(t, 29.7, 30.35));
+  const h = seg(t, 25.2, 25.85);
+  css($("s6head"), { opacity: outCubic(h) * (1 - out), transform: `translateY(${(1 - outQuint(h)) * 50 - out * 40}px)`, filter: `blur(${(1 - h) * 8 + out * 10}px)` });
+  tiles.forEach(({ el, paths }, i) => {
+    const order = (i % 4) + Math.floor(i / 4) * 0.5;
+    const a = seg(t, 25.7 + order * 0.13, 26.35 + order * 0.13);
+    css(el, { opacity: clamp(a * 2) * (1 - out), transform: `translateY(${(1 - outBack(a, 1.3)) * 90 + out * 40}px) scale(${lerp(0.88, 1, outCubic(a))})`, filter: `blur(${out * 8}px)` });
+    const draw = outCubic(seg(t, 26.0 + order * 0.13, 27.1 + order * 0.13));
+    paths.forEach((p) => (p.style.strokeDashoffset = 100 - draw * 100));
+  });
+}
+
+function scene7(t) {
+  const on = t > 30.2 && t < 33.5; show($("s7"), on); if (!on) return;
+  [["k1", 30.3, 31.2], ["k2", 31.15, 32.15], ["k3", 32.1, 33.45]].forEach(([id, a, b]) => {
+    const i = seg(t, a, a + 0.38), o = inCubic(seg(t, b - 0.3, b));
+    css($(id), { opacity: clamp(i * 2) * (1 - o), transform: `translateY(-50%) scale(${lerp(1.35, 1, outQuint(i)) * (1 - o * 0.12)})`, filter: `blur(${(1 - i) * 18 + o * 14}px)` });
+  });
+}
+
+function scene8(t) {
+  const on = t > 33.3; show($("s8"), on); if (!on) return;
+  const a = seg(t, 33.4, 34.2);
+  $("s8glow").style.opacity = outCubic(seg(t, 33.3, 34.3));
+  css($("s8icon"), { left: 960 - 85 + "px", top: "210px", opacity: clamp(a * 3), transform: `scale(${lerp(0.4, 1, outBack(a, 2))})` });
+  bars(icon8, t, 0.6 + 0.4 * seg(t, 34, 35));
+  const items = [["s8brand", 33.7], ["s8tag", 34.0], ["s8btn", 34.3], ["s8url", 34.55], ["s8foot", 34.9]];
+  items.forEach(([id, s]) => { const k = seg(t, s, s + 0.6); css($(id), { opacity: outCubic(k), transform: `translateY(${(1 - outQuint(k)) * 40}px)` }); });
+  // gentle pulse on the button
+  const btn = $("s8btn").firstElementChild;
+  btn.style.transform = `scale(${1 + 0.025 * Math.sin(Math.max(0, t - 35.2) * 3.2) * seg(t, 35.2, 35.8)})`;
+}
+
+let appT = null;
+window.seek = async (t) => {
+  // the app's own clock follows the video (forward only)
+  const vt = RENDER && appWin()?.__vt;
+  if (vt) { if (appT === null) appT = t; if (t > appT) { await vt.advance((t - appT) * 1000); appT = t; } }
+  // aurora: bright for the intro and the end card, calmer behind the app;
+  // while the songs change it takes the colours of the cover and flares up
+  const u = remap(t);
+  const tint = env(t, 19.45, 23.3, 1.1, 1.2);
+  const gain = lerp(0, 1, outCubic(seg(t, 0, 1.6))) * (1 - 0.35 * env(u, 9.4, 25.2, 0.8, 0.8) + 0.5 * tint);
+  const mix = (base, c, f) => base.map((v, i) => lerp(v, (c[i] / 255) * f, tint));
+  aurora(t * 0.3 + 4, gain, mix(AUR1, glowCol(t, 1), 0.7), mix(AUR2, glowCol(t, 0), 1));
+  scene1(t); scene2(t); scene3(t); scene6(u); scene7(u); scene8(u);
+};
+window.ready = () => appReady;
+
+// live preview when opened in a browser
+if (!new URLSearchParams(location.search).has("render")) {
+  // fit the 1920x1080 frame into whatever window shows it, centred
+  css(document.documentElement, { width: "100vw", height: "100vh", background: "#000" });
+  css(document.body, { width: "100vw", height: "100vh", background: "#000" });
+  const stage = $("stage");
+  css(stage, { inset: "auto", width: "1920px", height: "1080px", left: "50%", top: "50%", transformOrigin: "50% 50%" });
+  const fit = () => { stage.style.transform = `translate(-50%, -50%) scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; };
+  addEventListener("resize", fit); fit();
+  let t0 = performance.now(), paused = false, at = 0;
+  addEventListener("keydown", (e) => {
+    if (e.code === "Space") { paused = !paused; t0 = performance.now() - at * 1000; }
+    if (e.code === "ArrowRight") { at += 2; t0 -= 2000; }
+    if (e.code === "ArrowLeft") { at = Math.max(0, at - 2); t0 += 2000; }
+  });
+  // (the app part is not scripted here: it runs live and can be used with the mouse)
+  const loop = (now) => { if (!paused) at = ((now - t0) / 1000) % window.DURATION; window.seek(at); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else {
+  window.seek(0);
+}
+</script>
+<script src="soundtrack.js"></script>
+</body>
+</html>
